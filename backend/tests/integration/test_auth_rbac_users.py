@@ -1,11 +1,14 @@
 import pytest
 from httpx import AsyncClient
 
+from app.core.config import Settings
+
 
 @pytest.mark.asyncio
 async def test_seeded_admin_and_strict_four_role_rbac(
     client: AsyncClient,
     seeded_orgs: dict,
+    test_settings: Settings,
 ) -> None:
     # 1. Seeded admin logs in via HTTP-only cookies
     login = await client.post(
@@ -136,10 +139,9 @@ async def test_seeded_admin_and_strict_four_role_rbac(
     # 6. Sessions last 7 days from login/signup and force re-login after 7 days
     from datetime import UTC, datetime, timedelta
 
-    from app.core.config import get_settings
     from app.core.security import create_jwt_token, decode_jwt_token
 
-    settings = get_settings()
+    settings = test_settings  # the settings the app under test signs with
     access_cookie = cand_reg.cookies["hf_access_token"]
     claims = decode_jwt_token(access_cookie, settings)
     assert claims["exp"] - claims["auth_time"] == 7 * 24 * 60 * 60
