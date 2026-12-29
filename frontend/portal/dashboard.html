@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Candidate Profile</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="auth-gate" class="auth-center">
+    <p class="muted">Verifying candidate session...</p>
+  </div>
+  <div id="protected-shell" class="hidden">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1 style="margin:0;font-size:18px;">Candidate Profile</h1>
+        <p id="cand-identity" class="muted" style="margin:0;">Loading...</p>
+      </div>
+      <div class="nav">
+        <a href="/" style="color:var(--primary-color);font-weight:600;">Browse &amp; Apply to Jobs</a>
+        <button id="cand-logout" type="button" class="btn btn-outline">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container stack">
+    <div id="portal-dash-alert" class="alert hidden"></div>
+
+    <div class="grid-2">
+      <section class="card stack">
+        <h2 style="margin:0;font-size:16px;">My Profile</h2>
+        <form id="profile-form" class="stack">
+          <div>
+            <label class="field-label" for="prof-name">Full Name</label>
+            <input id="prof-name" class="input" type="text" required />
+          </div>
+          <div>
+            <label class="field-label" for="prof-email">Email</label>
+            <input id="prof-email" class="input" type="email" disabled />
+          </div>
+          <div>
+            <label class="field-label" for="prof-phone">Phone</label>
+            <input id="prof-phone" class="input" type="text" />
+          </div>
+          <div>
+            <label class="field-label" for="prof-loc">Location</label>
+            <input id="prof-loc" class="input" type="text" />
+          </div>
+          <div>
+            <label class="field-label" for="prof-linkedin">LinkedIn URL</label>
+            <input id="prof-linkedin" class="input" type="url" placeholder="https://linkedin.com/in/..." />
+          </div>
+          <div>
+            <label class="field-label" for="prof-summary">Summary</label>
+            <textarea id="prof-summary" class="textarea" rows="3" placeholder="Brief summary about your experience..."></textarea>
+          </div>
+          <button id="profile-save-btn" type="submit" class="btn" disabled>Update Profile</button>
+        </form>
+      </section>
+
+      <div class="stack">
+        <section class="card stack">
+          <div>
+            <h2 style="margin:0 0 4px 0;font-size:16px;">Upload Your Resume (Latest Kept)</h2>
+            <p class="muted" style="margin:0;">PDF / DOCX, max 5 MB. Only your latest uploaded resume is stored and reused automatically when applying.</p>
+          </div>
+          <div id="resume-list" class="stack"></div>
+          <div>
+            <input id="resume-upload" type="file" accept=".pdf,.docx" class="hidden" />
+            <button id="resume-upload-btn" type="button" class="btn btn-outline">Upload New Resume</button>
+          </div>
+        </section>
+
+        <section class="card stack">
+          <div>
+            <h2 style="margin:0 0 4px 0;font-size:16px;">Future Recruitment Consent</h2>
+            <p class="muted" style="margin:0;">
+              Current status: <strong id="future-consent-status">Checking...</strong>
+            </p>
+          </div>
+          <p id="consent-future-label" class="muted" style="margin:0;"></p>
+          <div style="display:flex;gap:8px;">
+            <button id="grant-consent" type="button" class="btn btn-dark">Grant Consent</button>
+            <button id="withdraw-consent" type="button" class="btn btn-outline">Withdraw Consent</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <section class="card stack">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <h2 style="margin:0;font-size:16px;">My Applications &amp; Status</h2>
+        <a href="/" class="btn btn-outline">Browse Open Jobs</a>
+      </div>
+      <div id="my-applications" class="stack"></div>
+    </section>
+  </main>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/portal-dashboard.js"></script>
+</body>
+</html>

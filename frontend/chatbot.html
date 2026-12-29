@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Recruitment Chatbot</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="auth-gate" class="auth-center">
+    <p class="muted">Verifying recruiter session...</p>
+  </div>
+
+  <div id="protected-shell" class="chatgpt-shell hidden">
+    <aside class="chatgpt-sidebar">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:15px;">HireFlow Assistant</strong>
+        <button id="new-thread-btn" type="button" class="btn" style="padding:6px 10px;font-size:12px;">+ New Chat</button>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;">
+        Past Chat Threads
+      </div>
+      <div id="threads-list" class="chatgpt-threads"></div>
+      <div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:12px;display:flex;flex-direction:column;gap:8px;font-size:13px;">
+        <a href="/hr" style="color:#5eead4;font-weight:600;">&larr; Back to HR Jobs</a>
+        <a href="/" style="color:#cbd5e1;">Public Career Portal</a>
+      </div>
+    </aside>
+
+    <section class="chatgpt-main">
+      <header class="chatgpt-header">
+        <div>
+          <h1 id="thread-title" style="margin:0;font-size:17px;">New Chat</h1>
+          <p id="thread-meta" class="muted" style="margin:2px 0 0 0;"></p>
+        </div>
+        <div class="nav">
+          <a href="/hr" class="btn btn-outline">Active &amp; Past Jobs</a>
+          <button id="chatbot-logout" type="button" class="btn btn-outline">Sign Out</button>
+        </div>
+      </header>
+
+      <div id="chatbot-alert" class="alert hidden" style="margin:12px 24px 0 24px;"></div>
+
+      <div id="chat-feed" class="chatgpt-feed"></div>
+
+      <div class="chatgpt-composer-wrap">
+        <form id="chatbot-form" class="chatgpt-composer">
+          <input
+            id="chatbot-input"
+            class="input"
+            type="text"
+            required
+            placeholder="Message HireFlow Assistant (e.g. Create a Python Developer job in Jaipur and draft JD)..."
+          />
+          <button id="chatbot-send-btn" type="submit" class="btn btn-dark">Send</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/chatbot.js"></script>
+</body>
+</html>

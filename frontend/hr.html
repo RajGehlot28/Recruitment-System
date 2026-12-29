@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — HR & Recruiter Workspace</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="auth-gate" class="auth-center">
+    <p class="muted">Verifying recruiter session...</p>
+  </div>
+  <div id="protected-shell" class="hidden">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1 style="margin:0;font-size:18px;">HR &amp; Recruiter Workspace</h1>
+        <p id="hr-identity" class="muted" style="margin:0;">Loading...</p>
+      </div>
+      <nav class="nav">
+        <a href="/chatbot" class="btn">Talk to the Chatbot</a>
+        <a id="admin-link" href="/admin" class="hidden" style="color:var(--primary-color);font-weight:600;">Admin Overview</a>
+        <a href="/" class="muted">Public Career Portal</a>
+        <button id="hr-logout" type="button" class="btn btn-outline">Sign Out</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container-wide grid-hr">
+    <aside class="stack">
+      <section class="card stack">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h2 id="active-count-title" style="margin:0;font-size:15px;">Active Jobs (0)</h2>
+          <a href="/chatbot" style="font-size:12px;color:var(--primary-color);font-weight:600;">+ Create via Chatbot</a>
+        </div>
+        <div id="active-jobs-list" class="stack"></div>
+      </section>
+
+      <section class="card stack">
+        <h2 id="past-count-title" style="margin:0;font-size:15px;">Past Jobs (0)</h2>
+        <div id="past-jobs-list" class="stack"></div>
+      </section>
+    </aside>
+
+    <section class="stack">
+      <div id="hr-alert" class="alert hidden"></div>
+
+      <div id="hr-empty" class="card stack" style="text-align:center;padding:44px;">
+        <h2 style="margin:0;font-size:18px;">No job selected</h2>
+        <p class="muted" style="margin:0;">Open the Recruitment Chatbot to create a job, draft its JD, or publish it.</p>
+        <div>
+          <a href="/chatbot" class="btn">Talk to the Chatbot</a>
+        </div>
+      </div>
+
+      <div id="detail-loading"></div>
+
+      <div id="hr-job-detail" class="stack hidden">
+        <div class="card stack">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+            <div>
+              <h2 id="detail-title" style="margin:0;font-size:18px;"></h2>
+              <p id="detail-meta" class="muted" style="margin:2px 0 0 0;"></p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span id="detail-status-pill" class="pill"></span>
+              <a id="open-job-chatbot" href="/chatbot" class="btn btn-dark">Open in Chatbot</a>
+            </div>
+          </div>
+
+          <div id="job-actions" class="row"></div>
+        </div>
+
+        <div class="card stack">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab active" role="tab" data-tab="applicants">
+              <span id="applicants-title">Applicants (0)</span>
+            </button>
+            <button type="button" class="tab" role="tab" data-tab="description">Job Description</button>
+          </div>
+          <div id="panel-applicants" class="stack">
+            <div id="applicants-list" class="stack"></div>
+          </div>
+          <div id="panel-description" class="stack hidden">
+            <div id="detail-requirements"></div>
+            <div id="detail-jd-box" class="card" style="background:#f8fafc;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/hr.js"></script>
+</body>
+</html>

@@ -1,0 +1,254 @@
+import asyncio
+from abc import ABC, abstractmethod
+from typing import Any, TypeVar
+
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types as genai_types
+from pydantic import BaseModel
+
+from agent_app.config import AgentSettings
+
+TModel = TypeVar("TModel", bound=BaseModel)
+
+
+class AgentLLMProvider(ABC):
+    """SOLID interface for LLM operations inside the Agent Backend."""
+
+    @abstractmethod
+    async def generate_structured(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        response_schema: type[TModel],
+        temperature: float = 0.1,
+    ) -> TModel:
+        """Generate structured JSON validated by response_schema."""
+
+    @abstractmethod
+    async def embed_text(self, text: str) -> list[float]:
+        """Generate an embedding vector."""
+
+
+class GeminiAgentLLMProvider(AgentLLMProvider):
+    """Google Gemini implementation using google-genai."""
+
+    def __init__(self, api_key: str, chat_model: str, embedding_model: str) -> None:
+        if not api_key:
+            raise ValueError(
+                "GEMINI_API_KEY is required when LLM_PROVIDER=gemini in agent_backend/.env"
+            )
+        self._client = genai.Client(api_key=api_key)
+        self._chat_model = chat_model
+        self._embedding_model = embedding_model
+
+    async def generate_structured(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        response_schema: type[TModel],
+        temperature: float = 0.1,
+    ) -> TModel:
+        models_to_try = [self._chat_model]
+        for fallback in ("gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"):
+            if fallback not in models_to_try:
+                models_to_try.append(fallback)
+
+        def _call() -> str:
+            last_exc: Exception | None = None
+            for model_name in models_to_try:
+                try:
+                    resp = self._client.models.generate_content(
+                        model=model_name,
+                        contents=user_prompt,
+                        config=genai_types.GenerateContentConfig(
+                            system_instruction=system_prompt,
+                            temperature=temperature,
+                            response_mime_type="application/json",
+                            response_schema=response_schema,
+                        ),
+                    )
+                    return resp.text or "{}"
+                except genai_errors.APIError as exc:
+                    last_exc = exc
+                    if exc.code in {404, 429, 500, 503}:
+                        continue
+                    raise
+            if last_exc is not None:
+                raise last_exc
+            return "{}"
+
+        raw = await asyncio.to_thread(_call)
+        return response_schema.model_validate_json(raw)
+
+    async def embed_text(self, text: str) -> list[float]:
+        def _call() -> list[float]:
+            resp = self._client.models.embed_content(
+                model=self._embedding_model,
+                contents=text,
+            )
+            if resp.embeddings:
+                return list(resp.embeddings[0].values or [])
+            return []
+
+        return await asyncio.to_thread(_call)
+
+
+class MockAgentLLMProvider(AgentLLMProvider):
+    """Deterministic LLM double for CI and offline tests."""
+
+    async def generate_structured(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        response_schema: type[TModel],
+        temperature: float = 0.1,
+    ) -> TModel:
+        fields = response_schema.model_fields
+        data: dict[str, Any] = {}
+        lowered = user_prompt.lower()
+        latest_msg = (
+            lowered.split("latest hr message:")[-1]
+            if "latest hr message:" in lowered
+            else lowered
+        )
+        active_section = lowered.split("previous organization jobs retrieved:")[0]
+        if "ai engineer" in latest_msg:
+            inferred_title = "AI Engineer"
+        elif "backend" in latest_msg:
+            inferred_title = "Backend Engineer"
+        elif "python" in latest_msg:
+            inferred_title = "Python Developer"
+        else:
+            inferred_title = "Software Engineer"
+
+        for name, field in fields.items():
+            if name == "assistant_reply":
+                data[name] = (
+                    "Captured your role details and updated the job context. "
+                    "Review the structured requirements or the latest Job Description draft."
+                )
+            elif name == "suggested_thread_title":
+                if "ai engineer" in latest_msg:
+                    data[name] = "AI Engineer Role"
+                elif "python" in latest_msg:
+                    data[name] = "Python Developer Hiring"
+                elif "backend" in latest_msg:
+                    data[name] = "Backend Engineer Role"
+                else:
+                    data[name] = "Recruitment Discussion"
+            elif name == "should_create_job":
+                create_kws = ("create", "new job", "hire", "open role")
+                matches_active_title = (
+                    f"'title': '{inferred_title.lower()}'" in active_section
+                    or f'"title": "{inferred_title.lower()}"' in active_section
+                )
+                data[name] = (
+                    ("active job: none" in lowered or not matches_active_title)
+                    and any(kw in latest_msg for kw in create_kws)
+                )
+            elif name == "job_title":
+                data[name] = inferred_title
+            elif name == "job_department":
+                data[name] = "Engineering"
+            elif name == "job_location":
+                data[name] = "Jaipur" if "jaipur" in latest_msg else "Remote"
+            elif name == "job_employment_type":
+                data[name] = "Full-time"
+            elif name == "should_update_requirements":
+                req_kws = ("skill", "year", "python", "jaipur", "remote", "salary", "need")
+                data[name] = any(kw in latest_msg for kw in req_kws)
+            elif name == "should_generate_jd":
+                jd_kws = ("job description", "draft jd", "generate jd", "create jd")
+                data[name] = any(kw in latest_msg for kw in jd_kws)
+            elif name == "jd_title":
+                data[name] = inferred_title
+            elif name == "jd_markdown":
+                data[name] = (
+                    "# Role Overview\n\n"
+                    "We are looking for a skilled engineer to join our team.\n\n"
+                    "## Responsibilities\n"
+                    "- Build and ship reliable backend services\n"
+                    "- Collaborate across engineering and product\n"
+                )
+            elif name == "should_publish_job":
+                pub_kws = (
+                    "approve and publish",
+                    "publish job",
+                    "publish it",
+                    "confirm publish",
+                    "publish this",
+                )
+                data[name] = any(kw in latest_msg for kw in pub_kws)
+            elif name == "desired_job_status":
+                data[name] = "closed" if "close" in latest_msg else None
+            elif name == "must_have_skills":
+                skills = [
+                    s
+                    for s in ("Python", "FastAPI", "PostgreSQL", "Next.js", "TypeScript", "AWS")
+                    if s.lower() in lowered
+                ]
+                data[name] = skills or ["Communication", "Problem Solving"]
+            elif name == "nice_to_have_skills":
+                data[name] = ["Docker"] if "docker" in lowered else []
+            elif name == "experience_years":
+                data[name] = 3
+            elif name == "responsibilities":
+                data[name] = [
+                    "Design, build, and maintain core product features",
+                    "Collaborate with cross-functional teams",
+                ]
+            elif name == "title":
+                data[name] = "Software Engineer"
+            elif name == "content_markdown":
+                data[name] = (
+                    "# Role Overview\n\n"
+                    "We are looking for a motivated engineer to join our team.\n\n"
+                    "## Responsibilities\n"
+                    "- Build and ship reliable software\n"
+                    "- Collaborate across product and engineering\n"
+                )
+            elif name == "skills":
+                skills = [
+                    s
+                    for s in ("Python", "FastAPI", "PostgreSQL", "React", "TypeScript", "SQL")
+                    if s.lower() in lowered
+                ]
+                data[name] = skills or ["Python"]
+            elif name == "summary":
+                data[name] = "Candidate profile extracted from uploaded resume."
+            elif name == "years_of_experience":
+                data[name] = 3.0
+            elif name == "education":
+                data[name] = ["B.S. in Computer Science"]
+            elif name == "recent_roles":
+                data[name] = ["Software Developer"]
+            elif field.default is not None:
+                data[name] = field.default
+            elif field.annotation is str:
+                data[name] = ""
+            elif field.annotation is list[str]:
+                data[name] = []
+            elif field.annotation is bool:
+                data[name] = False
+        return response_schema.model_validate(data)
+
+    async def embed_text(self, text: str) -> list[float]:
+        vec = [0.0] * 16
+        for idx, ch in enumerate(text.encode("utf-8")):
+            vec[idx % 16] += (ch % 31) / 31.0
+        norm = sum(v * v for v in vec) ** 0.5 or 1.0
+        return [v / norm for v in vec]
+
+
+def build_agent_llm_provider(settings: AgentSettings) -> AgentLLMProvider:
+    if settings.llm_provider == "mock":
+        return MockAgentLLMProvider()
+    return GeminiAgentLLMProvider(
+        api_key=settings.gemini_api_key,
+        chat_model=settings.gemini_chat_model,
+        embedding_model=settings.gemini_embedding_model,
+    )
