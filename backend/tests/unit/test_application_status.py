@@ -36,5 +36,7 @@ def test_every_target_is_known() -> None:
 
 def test_recruiters_cannot_withdraw() -> None:
     assert not any("withdrawn" in targets for targets in TRANSITIONS.values())
-    assert "offered" not in WITHDRAWABLE
+    assert "offered" in WITHDRAWABLE
+    assert "hired" not in WITHDRAWABLE
+    assert not any("offer_declined" in targets for targets in TRANSITIONS.values())
     assert not any(is_final(status) for status in WITHDRAWABLE)

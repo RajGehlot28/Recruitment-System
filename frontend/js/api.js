@@ -220,6 +220,32 @@
 
   const statusText = (status) => String(status ?? "").replace(/_/g, " ");
 
+  // In-page confirmation, resolving true only when the action button is chosen.
+  function confirmDialog({ title, message, confirmLabel = "Confirm", danger = false }) {
+    return new Promise((resolve) => {
+      const dialog = document.createElement("dialog");
+      dialog.className = "modal";
+      dialog.innerHTML = `
+        <form method="dialog" class="stack">
+          <h2></h2>
+          <p class="muted"></p>
+          <div class="row modal-actions">
+            <button value="cancel" class="btn btn-outline">Cancel</button>
+            <button value="ok" class="btn ${danger ? "btn-danger" : ""}" data-modal-ok></button>
+          </div>
+        </form>`;
+      dialog.querySelector("h2").textContent = title;
+      dialog.querySelector("p").textContent = message;
+      dialog.querySelector("[data-modal-ok]").textContent = confirmLabel;
+      dialog.addEventListener("close", () => {
+        dialog.remove();
+        resolve(dialog.returnValue === "ok");
+      });
+      document.body.appendChild(dialog);
+      dialog.showModal();
+    });
+  }
+
   function showAlert(el, message, type) {
     if (!el) return;
     if (!message) {
@@ -323,6 +349,7 @@
     statusText,
     loaderHtml,
     showAlert,
+    confirmDialog,
     runSingleFlight,
     requireSession,
     signOut,

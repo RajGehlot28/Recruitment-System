@@ -166,6 +166,20 @@ async def withdraw_application(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
+@router.post("/api/v1/candidate/applications/{application_id}/decline-offer")
+async def decline_offer(
+    application_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],
+    candidate: Annotated[UserContext, Depends(require_candidate)],
+) -> dict[str, str]:
+    try:
+        return await CandidatePortalService(session, candidate).decline_offer(application_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
 @router.get("/api/v1/candidate/consents", response_model=list[ConsentRecordResponse])
 async def list_candidate_consents(
     session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],

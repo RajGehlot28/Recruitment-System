@@ -107,7 +107,7 @@ class Job(Base, OrgScopedMixin, TimestampMixin):
     employment_type: Mapped[str] = mapped_column(String(64), default="Full-time", nullable=False)
     status: Mapped[str] = mapped_column(
         String(32), default="draft", nullable=False, index=True
-    )  # draft | pending_approval | published | paused | closed
+    )  # draft | pending_approval | published | closed
     created_by: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )

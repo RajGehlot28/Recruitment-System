@@ -27,7 +27,7 @@ def test_publish_is_refused(message: str) -> None:
 
 def test_status_changes_need_the_matching_words() -> None:
     assert allows_status("Close this job.", "closed")
-    assert allows_status("please pause it", "paused")
+    assert not allows_status("please pause it", "paused")
     assert allows_status("unpublish it for now", "draft")
     assert not allows_status("Don't close it", "closed")
     assert not allows_status("What is the current status?", "draft")

@@ -73,6 +73,11 @@ class CandidateApplicationResponse(BaseModel):
     def can_withdraw(self) -> bool:
         return self.status in WITHDRAWABLE
 
+    @computed_field
+    @property
+    def can_decline_offer(self) -> bool:
+        return self.status == "offered"
+
 
 class NextStatus(BaseModel):
     value: str

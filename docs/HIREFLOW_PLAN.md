@@ -55,7 +55,7 @@ Each created internal user (`users`) holds strictly **one** role (`recruiter` or
 ---
 
 ## 4. Key Data Model Decisions
-- **`jobs`:** Stores each job posting, status (`draft`, `pending_approval`, `published`, `paused`, `closed`), and latest structured `requirements` JSONB (no requirement version history).
+- **`jobs`:** Stores each job posting, status (`draft`, `pending_approval`, `published`, `closed`; a closed job can be reopened, there is no pause), and latest structured `requirements` JSONB (no requirement version history).
 - **`job_descriptions`:** Stores **only the latest Job Description** per job (1 active record updated in place upon edits/regeneration; no JD version history).
 - **`documents`:** Stores **only the latest uploaded resume record** per candidate (replaced in place on re-upload and reused automatically on subsequent applications).
 - **`consent_records`:** Tracks separate, explicit candidate consent (`application_processing` vs. `future_recruitment`) with withdrawal timestamps.
@@ -82,10 +82,11 @@ Each created internal user (`users`) holds strictly **one** role (`recruiter` or
   - Application status flow, enforced by the backend: `submitted → under_review → shortlisted → interview_scheduled → under_evaluation → selected → offered → hired`.
     - `rejected` from under_review, shortlisted, interview_scheduled, under_evaluation or selected.
     - `under_evaluation → interview_scheduled` for another interview round.
-    - `revoked` or `offer_declined` from offered only.
-    - `withdrawn` from any stage before offered, by the candidate only (from their portal).
+    - `revoked` from offered only.
+    - `offer_declined` from offered only, by the candidate only.
+    - `withdrawn` any time before hired, by the candidate only (from their portal).
     - `hired`, `rejected`, `revoked`, `offer_declined` and `withdrawn` are final.
-    - In V1 the recruiter records each step (except withdrawal); interview and offer automation (V3) will drive the same statuses.
+    - In V1 the recruiter records each step (except withdrawal and declining an offer); interview and offer automation (V3) will drive the same statuses.
   - Same in the chatbot: application counts and applicant lists, and status changes with a Confirm button. Answered from the database, not by the model.
 - **MVP Tradeoffs (without dropping good practices):** Email/password auth first (SSO/MFA in V4); local/MinIO storage before AWS S3/SQS; keyword retrieval on `jobs` before hybrid reranking.
 

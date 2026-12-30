@@ -194,7 +194,7 @@ class JobService:
         if body.status is not None:
             if body.status == "published":
                 raise ValueError("Publishing requires explicit JD approval via approve-publish")
-            if body.status not in {"draft", "pending_approval", "paused", "closed"}:
+            if body.status not in {"draft", "pending_approval", "closed"}:
                 raise ValueError("Invalid job status")
             job.status = body.status
 

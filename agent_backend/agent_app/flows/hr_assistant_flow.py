@@ -26,7 +26,7 @@ class AssistantDecision(BaseModel):
     jd_title: str = ""
     jd_markdown: str = ""
     should_publish_job: bool = False
-    desired_job_status: Literal["closed", "paused", "draft"] | None = None
+    desired_job_status: Literal["closed", "draft"] | None = None
     change_note: str = "Updated via HR Assistant"
     summary: str = ""
     must_have_skills: list[str] = Field(default_factory=list)
@@ -87,8 +87,8 @@ def build_hr_assistant_flow(llm: AgentLLMProvider):
             "to see it.\n"
             "Never state application numbers beyond applications_count in Active Job, never "
             "describe or rank candidates, and never promise future notifications.\n"
-            "6. If the user asks to close or pause a job, "
-            "set desired_job_status='closed' or 'paused'."
+            "6. If the user asks to close a job, set desired_job_status='closed'. "
+            "Jobs cannot be paused; a closed job can be reopened."
         )
         recent_history = "\n".join(
             f"{m['role'].upper()}: {m['content']}" for m in payload.history[-6:]

@@ -6,6 +6,6 @@
   "scripts": {
     "dev": "node server.mjs",
     "start": "node server.mjs",
-    "check": "node --check server.mjs js/api.js js/portal-jobs.js js/job-detail.js js/portal-login.js js/portal-dashboard.js js/staff-login.js js/admin.js js/hr.js js/chatbot.js js/interviewer.js"
+    "check": "node --check server.mjs && node --check js/api.js && node --check js/portal-jobs.js && node --check js/job-detail.js && node --check js/portal-login.js && node --check js/portal-dashboard.js && node --check js/staff-login.js && node --check js/admin.js && node --check js/hr.js && node --check js/chatbot.js && node --check js/interviewer.js"
   }
 }

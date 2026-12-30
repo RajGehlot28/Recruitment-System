@@ -105,3 +105,61 @@ async def test_only_the_candidate_can_withdraw(client: AsyncClient) -> None:
     assert (await client.post(withdraw)).json()["status"] == "withdrawn"
     assert (await client.post(withdraw)).status_code == 400
     assert not (await client.get("/api/v1/candidate/applications")).json()[0]["can_withdraw"]
+
+
+@pytest.mark.asyncio
+async def test_only_the_candidate_can_decline_or_withdraw_an_offer(client: AsyncClient) -> None:
+    job_id = await _publish_job(client)
+    login = {"email": "asha@example.com", "password": "Password123!"}
+    await _apply(client, job_id, "Asha Rao", login["email"])
+    app_id = (await client.get("/api/v1/candidate/applications")).json()[0]["id"]
+    mine = f"/api/v1/candidate/applications/{app_id}"
+    staff = f"/api/v1/applications/{app_id}/status"
+    assert (await client.post(f"{mine}/decline-offer")).status_code == 400  # no offer yet
+
+    client.cookies.clear()
+    await client.post("/api/v1/auth/login", json=ADMIN)
+    for step in (
+        "under_review",
+        "shortlisted",
+        "interview_scheduled",
+        "under_evaluation",
+        "selected",
+        "offered",
+    ):
+        assert (await client.patch(staff, json={"status": step})).status_code == 200
+    refused = await client.patch(staff, json={"status": "offer_declined"})
+    assert "Only the candidate" in refused.json()["detail"]
+
+    client.cookies.clear()
+    await client.post("/api/v1/auth/candidate/login", json=login)
+    offered = (await client.get("/api/v1/candidate/applications")).json()[0]
+    assert offered["can_decline_offer"] and offered["can_withdraw"]
+    assert (await client.post(f"{mine}/decline-offer")).json()["status"] == "offer_declined"
+    assert (await client.post(f"{mine}/withdraw")).status_code == 400
+
+    client.cookies.clear()
+    await client.post("/api/v1/auth/login", json=ADMIN)
+    rows = (await client.get(f"/api/v1/jobs/{job_id}/applications")).json()
+    assert rows[0]["status"] == "offer_declined"
+    assert rows[0]["next_statuses"] == []
+
+
+@pytest.mark.asyncio
+async def test_closed_job_reopens_and_cannot_be_paused(client: AsyncClient) -> None:
+    job_id = await _publish_job(client)
+    job = f"/api/v1/jobs/{job_id}"
+    assert (await client.patch(job, json={"status": "paused"})).status_code == 400
+    assert (await client.patch(job, json={"status": "closed"})).status_code == 200
+    reopened = await client.post(f"{job}/approve-publish", json={"publish_now": True})
+    assert reopened.json()["status"] == "published"
+
+
+@pytest.mark.asyncio
+async def test_login_lasts_seven_days(client: AsyncClient) -> None:
+    await _publish_job(client)
+    client.cookies.clear()
+    response = await client.post("/api/v1/auth/login", json=ADMIN)
+    cookies = response.headers.get_list("set-cookie")
+    assert len(cookies) == 2
+    assert all("Max-Age=604800" in cookie for cookie in cookies)

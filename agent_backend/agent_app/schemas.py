@@ -50,7 +50,7 @@ class AssistantTurnResult(BaseModel):
     proposed_jd_title: str | None = None
     proposed_jd_markdown: str | None = None
     should_publish_job: bool = False
-    desired_job_status: Literal["closed", "paused", "draft"] | None = None
+    desired_job_status: Literal["closed", "draft"] | None = None
 
 
 class JDGenerateInput(BaseModel):

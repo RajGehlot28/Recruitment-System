@@ -8,6 +8,7 @@
     runSingleFlight,
     renderMarkdown,
     statusText,
+    confirmDialog,
     loaderHtml,
     requireSession,
     signOut,
@@ -23,7 +24,7 @@
   const jdBox = $("detail-jd-box");
   const appsList = $("applicants-list");
 
-  const ACTIVE_STATUSES = new Set(["draft", "pending_approval", "published", "paused"]);
+  const ACTIVE_STATUSES = new Set(["draft", "pending_approval", "published"]);
   let jobsList = [];
   let selectedId = null;
   let detail = null;
@@ -66,14 +67,15 @@
     const actions = [];
     const add = (action, label, style = "btn-outline") =>
       actions.push(`<button type="button" class="btn ${style}" data-action="${action}">${label}</button>`);
-    if (hasJd && job.status !== "published") {
-      add("publish", job.status === "closed" ? "Approve &amp; Reopen" : "Approve &amp; Publish", "");
+    if (job.status === "closed") {
+      add("reopen", "Reopen Job", "");
+    } else if (hasJd && job.status !== "published") {
+      add("publish", "Approve &amp; Publish", "");
     }
     add("edit", hasJd ? "Edit Description" : "Write Description");
     add("generate", hasJd ? "Regenerate with AI" : "Generate with AI");
     if (job.status === "published") {
       add("copy", "Copy Public Link");
-      add("pause", "Pause");
     }
     if (job.status !== "closed") add("close", "Close Job");
     return actions.join("");
@@ -308,34 +310,55 @@
   const ACTIONS = {
     publish: {
       busy: "Publishing...",
-      confirm: "Have you reviewed the description? It will be visible to candidates.",
-      run: (id) =>
-        apiFetch(`/api/v1/jobs/${id}/approve-publish`, {
-          method: "POST",
-          body: JSON.stringify({ publish_now: true }),
-        }),
+      confirm: {
+        title: "Publish job",
+        message: "Have you reviewed the description? It will be visible to candidates.",
+        confirmLabel: "Publish",
+      },
+      run: (id) => publish(id),
       done: "Job published to the career portal.",
+    },
+    reopen: {
+      busy: "Reopening...",
+      confirm: {
+        title: "Reopen job",
+        message: "Candidates will be able to see this job and apply again.",
+        confirmLabel: "Reopen",
+      },
+      // Without a description there is nothing to publish, so it returns as a draft.
+      run: (id) => (detail.job_description ? publish(id) : setStatus(id, "draft")),
+      done: "Job reopened.",
     },
     generate: {
       busy: "Generating...",
-      confirm: "Generate a new description? It replaces the current one and needs approval.",
+      confirm: {
+        title: "Regenerate description",
+        message: "This replaces the current description and needs approval again.",
+        confirmLabel: "Regenerate",
+      },
       run: (id) =>
         apiFetch(`/api/v1/jobs/${id}/jd/generate`, { method: "POST", body: "{}" }),
       done: "Description generated. Review it before publishing.",
     },
-    pause: {
-      busy: "Pausing...",
-      confirm: "Pause this job? Candidates will not be able to see it or apply.",
-      run: (id) => setStatus(id, "paused"),
-      done: "Job paused.",
-    },
     close: {
       busy: "Closing...",
-      confirm: "Close this job? Candidates will not be able to see it or apply.",
+      confirm: {
+        title: "Close job",
+        message: "Candidates will not be able to see it or apply. You can reopen it later.",
+        confirmLabel: "Close job",
+        danger: true,
+      },
       run: (id) => setStatus(id, "closed"),
       done: "Job closed.",
     },
   };
+
+  function publish(id) {
+    return apiFetch(`/api/v1/jobs/${id}/approve-publish`, {
+      method: "POST",
+      body: JSON.stringify({ publish_now: true }),
+    });
+  }
 
   function setStatus(id, status) {
     return apiFetch(`/api/v1/jobs/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
@@ -361,8 +384,8 @@
     }
     const action = ACTIONS[name];
     const needsConfirm = name !== "generate" || detail.job_description;
-    if (needsConfirm && !window.confirm(action.confirm)) return;
     const jobId = detail.id;
+    if (needsConfirm && !(await confirmDialog(action.confirm))) return;
     void runSingleFlight(btn, action.busy, async () => {
       showAlert(alertEl, "", "error");
       try {
@@ -382,15 +405,22 @@
     card.querySelector("[data-update]").disabled = !e.target.value;
   });
 
-  appsList.addEventListener("click", (e) => {
+  appsList.addEventListener("click", async (e) => {
     const button = e.target.closest("[data-update]");
     if (!button) return;
     const card = button.closest("[data-app-id]");
     const choice = card.querySelector(".status-select").selectedOptions[0];
     const status = choice.value;
-    const warning = choice.dataset.final === "true" ? " This is final and cannot be undone." : "";
-    if (!window.confirm(`Change ${card.dataset.name} to "${statusText(status)}"?${warning}`)) return;
+    const final = choice.dataset.final === "true";
+    const warning = final ? " This is final and cannot be undone." : "";
     const jobId = selectedId;
+    const confirmed = await confirmDialog({
+      title: "Update application status",
+      message: `Change ${card.dataset.name} to "${statusText(status)}"?${warning}`,
+      confirmLabel: "Update status",
+      danger: final,
+    });
+    if (!confirmed) return;
     void runSingleFlight(button, "Saving...", async () => {
       try {
         await apiFetch(`/api/v1/applications/${card.dataset.appId}/status`, {

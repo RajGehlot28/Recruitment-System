@@ -6,6 +6,7 @@
     showAlert,
     runSingleFlight,
     statusText,
+    confirmDialog,
     loaderHtml,
     requireSession,
     signOut,
@@ -81,6 +82,7 @@
               </div>
               <div class="row">
                 <span class="pill status-${escapeHtml(a.status)}">${escapeHtml(statusText(a.status))}</span>
+                ${a.can_decline_offer ? `<button type="button" class="btn btn-outline" data-decline="${escapeHtml(a.id)}" data-job="${escapeHtml(a.job_title)}">Decline offer</button>` : ""}
                 ${a.can_withdraw ? `<button type="button" class="btn btn-outline" data-withdraw="${escapeHtml(a.id)}" data-job="${escapeHtml(a.job_title)}">Withdraw</button>` : ""}
               </div>
             </div>`
@@ -126,19 +128,46 @@
     ).catch(() => {});
   }
 
-  appsList.addEventListener("click", (e) => {
-    const button = e.target.closest("[data-withdraw]");
+  const CANDIDATE_ACTIONS = {
+    withdraw: {
+      title: "Withdraw application",
+      message: (job) =>
+        `Withdraw your application for ${job}? This cannot be undone and you cannot apply for this job again.`,
+      confirmLabel: "Withdraw",
+      busy: "Withdrawing...",
+      path: "withdraw",
+      done: "Application withdrawn.",
+    },
+    decline: {
+      title: "Decline offer",
+      message: (job) => `Decline the offer for ${job}? This cannot be undone.`,
+      confirmLabel: "Decline offer",
+      busy: "Declining...",
+      path: "decline-offer",
+      done: "Offer declined.",
+    },
+  };
+
+  appsList.addEventListener("click", async (e) => {
+    const button = e.target.closest("[data-withdraw], [data-decline]");
     if (!button) return;
-    const question = `Withdraw your application for ${button.dataset.job}? This cannot be undone and you cannot apply for this job again.`;
-    if (!window.confirm(question)) return;
-    void runSingleFlight(button, "Withdrawing...", async () => {
+    const action = CANDIDATE_ACTIONS[button.dataset.withdraw ? "withdraw" : "decline"];
+    const applicationId = button.dataset.withdraw || button.dataset.decline;
+    const confirmed = await confirmDialog({
+      title: action.title,
+      message: action.message(button.dataset.job),
+      confirmLabel: action.confirmLabel,
+      danger: true,
+    });
+    if (!confirmed) return;
+    void runSingleFlight(button, action.busy, async () => {
       try {
-        await apiFetch(`/api/v1/candidate/applications/${button.dataset.withdraw}/withdraw`, {
+        await apiFetch(`/api/v1/candidate/applications/${applicationId}/${action.path}`, {
           method: "POST",
         });
-        showAlert(alertEl, "Application withdrawn.", "success");
+        showAlert(alertEl, action.done, "success");
       } catch (err) {
-        showAlert(alertEl, err.message || "Failed to withdraw the application", "error");
+        showAlert(alertEl, err.message || "The action failed", "error");
       }
       await section("/api/v1/candidate/applications", renderApplications, appsList, { freshMs: 0 });
     });

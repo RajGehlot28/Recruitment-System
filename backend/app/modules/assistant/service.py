@@ -22,7 +22,12 @@ from app.modules.assistant.applicants import (
     propose_status_change,
     requested_status,
 )
-from app.modules.assistant.intents import allows_publish, allows_status, demands_publish
+from app.modules.assistant.intents import (
+    allows_publish,
+    allows_status,
+    asks_to_pause,
+    demands_publish,
+)
 from app.modules.assistant.schemas import (
     AssistantMessageResponse,
     AssistantTurnResponse,
@@ -470,6 +475,8 @@ class AssistantService:
                 self._actor, conv.job_id, JobUpdateRequest(status=new_status)
             )
             reply_text = f"Done. The job status is now '{new_status}'."
+        elif conv.job_id is not None and asks_to_pause(message_text):
+            reply_text = "Jobs cannot be paused. You can close this job and reopen it later."
 
         current_status: str | None = None
         job_url: str | None = None

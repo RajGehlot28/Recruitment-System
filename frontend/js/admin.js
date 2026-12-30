@@ -6,6 +6,7 @@
     showAlert,
     runSingleFlight,
     statusText,
+    confirmDialog,
     loaderHtml,
     requireSession,
     signOut,
@@ -96,11 +97,21 @@
     void section("/api/v1/admin/settings", renderSettings, null);
   }
 
-  usersEl.addEventListener("click", (e) => {
+  usersEl.addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-user-id]");
     if (!btn) return;
     const activate = btn.dataset.active !== "true";
-    if (!activate && !window.confirm("Deactivate this account? They will be signed out.")) return;
+    if (
+      !activate &&
+      !(await confirmDialog({
+        title: "Deactivate account",
+        message: "Deactivate this account? They will be signed out.",
+        confirmLabel: "Deactivate",
+        danger: true,
+      }))
+    ) {
+      return;
+    }
     void runSingleFlight(btn, "Saving...", async () => {
       try {
         await apiFetch(`/api/v1/admin/users/${btn.dataset.userId}`, {

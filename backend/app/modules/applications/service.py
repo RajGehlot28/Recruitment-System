@@ -316,6 +316,19 @@ class CandidatePortalService:
         ]
 
     async def withdraw_application(self, application_id: UUID) -> dict[str, str]:
+        return await self._candidate_move(
+            application_id, "withdrawn", WITHDRAWABLE, "withdrawn"
+        )
+
+    async def decline_offer(self, application_id: UUID) -> dict[str, str]:
+        return await self._candidate_move(
+            application_id, "offer_declined", frozenset({"offered"}), "declined"
+        )
+
+    async def _candidate_move(
+        self, application_id: UUID, new_status: str, allowed: frozenset[str], verb: str
+    ) -> dict[str, str]:
+        """A status change only the applicant can make, on their own application."""
         _, cand = await self._get_account_and_candidate()
         app = (
             await self._session.execute(
@@ -327,17 +340,17 @@ class CandidatePortalService:
         if app is None:
             raise LookupError("Application not found")
         old_status = app.status
-        if old_status not in WITHDRAWABLE:
-            raise ValueError(f"An application that is {label(old_status)} cannot be withdrawn")
-        app.status = "withdrawn"
+        if old_status not in allowed:
+            raise ValueError(f"An application that is {label(old_status)} cannot be {verb}")
+        app.status = new_status
         await self._session.flush()
         await self._audit.log(
             actor_type="candidate",
             actor_id=self._actor.user_id,
-            action="application.withdrawn",
+            action=f"application.{new_status}",
             resource_type="application",
             resource_id=str(app.id),
-            metadata={"from": old_status, "to": "withdrawn"},
+            metadata={"from": old_status, "to": new_status},
         )
         return {"id": str(app.id), "status": app.status}
 
