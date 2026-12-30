@@ -15,6 +15,7 @@ from app.db.models import (
     JobDescription,
 )
 from app.db.repository import TenantScopedRepository
+from app.modules.applications.consent import is_consent_active
 from app.modules.applications.schemas import (
     ApplicationCreateRequest,
     CandidateApplicationResponse,
@@ -43,7 +44,6 @@ class CandidatePortalService:
         self._session = session
         self._actor = actor
         self._scope = actor.tenant_scope
-        self._acct_repo = TenantScopedRepository(session, self._scope, CandidateAccount)
         self._cand_repo = TenantScopedRepository(session, self._scope, Candidate)
         self._doc_repo = TenantScopedRepository(session, self._scope, Document)
         self._app_repo = TenantScopedRepository(session, self._scope, Application)
@@ -476,8 +476,11 @@ class RecruiterApplicationService:
                     applicant_snapshot=snap,
                     future_recruitment_consent=bool(
                         latest_future
-                        and latest_future.granted
-                        and latest_future.withdrawn_at is None
+                        and is_consent_active(
+                            latest_future.granted,
+                            latest_future.captured_at,
+                            latest_future.withdrawn_at,
+                        )
                     ),
                     cover_note=app.cover_note,
                     applied_at=app.applied_at,

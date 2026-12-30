@@ -16,7 +16,6 @@
   const alertEl = $("portal-dash-alert");
   const appsList = $("my-applications");
   const resumeList = $("resume-list");
-  const consentStatusEl = $("future-consent-status");
   const profileForm = $("profile-form");
   const PROFILE_FIELDS = {
     "prof-name": "full_name",
@@ -91,14 +90,6 @@
       : `<p class="muted" style="margin:0;">No applications yet. Browse open jobs to apply.</p>`;
   }
 
-  function renderConsent(consents) {
-    const latest = consents.find((c) => c.purpose === "future_recruitment");
-    const optedIn = Boolean(latest && latest.granted && !latest.withdrawn_at);
-    consentStatusEl.textContent = optedIn ? "Granted" : "Not granted";
-    $("grant-consent").classList.toggle("hidden", optedIn);
-    $("withdraw-consent").classList.toggle("hidden", !optedIn);
-  }
-
   function section(path, render, target, options) {
     return load(path, render, {
       onMiss: () => {
@@ -118,14 +109,6 @@
     void section("/api/v1/candidate/profile", renderProfile, null);
     void loadResume();
     void section("/api/v1/candidate/applications", renderApplications, appsList);
-    void section("/api/v1/candidate/consents", renderConsent, consentStatusEl);
-    void load(
-      "/api/v1/public/branding",
-      (branding) => {
-        $("consent-future-label").textContent = branding.consent_future_recruitment_text || "";
-      },
-      { freshMs: 300000 }
-    ).catch(() => {});
   }
 
   const CANDIDATE_ACTIONS = {
@@ -221,28 +204,6 @@
     });
   });
 
-  async function setConsent(btn, granted) {
-    await runSingleFlight(btn, "Saving...", async () => {
-      showAlert(alertEl, "", "error");
-      try {
-        const record = await apiFetch("/api/v1/candidate/consents/future-recruitment", {
-          method: "POST",
-          body: JSON.stringify({ granted }),
-        });
-        renderConsent([record]);
-        showAlert(
-          alertEl,
-          granted ? "Opted in to future recruitment." : "Future recruitment consent withdrawn.",
-          "success"
-        );
-      } catch (err) {
-        showAlert(alertEl, err.message || "Failed to update consent", "error");
-      }
-    });
-  }
-
-  $("grant-consent").addEventListener("click", (e) => void setConsent(e.currentTarget, true));
-  $("withdraw-consent").addEventListener("click", (e) => void setConsent(e.currentTarget, false));
   $("cand-logout").addEventListener("click", (e) =>
     void runSingleFlight(e.currentTarget, "Signing out...", () => signOut("/"))
   );

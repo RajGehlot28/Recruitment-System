@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, computed_field
 
+from app.modules.applications.consent import is_consent_active
 from app.modules.applications.status import WITHDRAWABLE
 
 
@@ -113,3 +114,8 @@ class ConsentRecordResponse(BaseModel):
     policy_version: str
     captured_at: datetime
     withdrawn_at: datetime | None
+
+    @computed_field
+    @property
+    def active(self) -> bool:
+        return is_consent_active(self.granted, self.captured_at, self.withdrawn_at)

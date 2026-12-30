@@ -69,7 +69,7 @@
     fill("apply-linkedin", profile.linkedin_url);
     // Keep an earlier choice, so applying again does not silently withdraw it.
     const future = consents.find((c) => c.purpose === "future_recruitment");
-    $("job-consent-future").checked = Boolean(future && future.granted && !future.withdrawn_at);
+    $("job-consent-future").checked = Boolean(future && future.active);
   }
 
   async function openApplyForm() {

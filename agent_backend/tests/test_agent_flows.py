@@ -75,5 +75,4 @@ def test_agent_gemini_requires_api_key() -> None:
         GeminiAgentLLMProvider(
             api_key="",
             chat_model="gemini-3.5-flash-lite",
-            embedding_model="text-embedding-004",
         )

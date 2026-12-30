@@ -76,7 +76,7 @@ Each created internal user (`users`) holds strictly **one** role (`recruiter` or
   - Email/password auth with JWT in HTTP-only cookies; 4-role RBAC (`admin`, `recruiter`, `interviewer`, `candidate`); single seeded `admin@mail.com`; Admin-only creation of `recruiter` & `interviewer` accounts (one role each); Admin overview dashboard.
   - Central `organization_id` scoping + 2-organization isolation test suite.
   - ChatGPT-style LangGraph conversational assistant (`/chatbot`) with unique backend-generated thread IDs, first-turn LLM thread naming, persistent conversation history, previous job retrieval, latest-only Job Description drafting, **mandatory human approval** before publishing, and local/live job URL sharing.
-  - Branded public career portal (`/`) with single-column job search/filters, dedicated `/job` detail & apply page with autofilled editable candidate info, single latest resume upload (PDF/DOCX parsing & structured extraction), application tracking, and separate explicit future-recruitment consent.
+  - Branded public career portal (`/`) with single-column job search/filters, dedicated `/job` detail & apply page with autofilled editable candidate info, single latest resume upload (PDF/DOCX parsing & structured extraction), application tracking, and separate explicit future-recruitment consent, asked only on the application form and valid for 2 months.
   - Interviewer upcoming/past interviews workspace (`0` placeholder in V1).
   - Recruiter application management: view applicants and resumes per job, change status with an explicit confirmation step.
   - Application status flow, enforced by the backend: `submitted → under_review → shortlisted → interview_scheduled → under_evaluation → selected → offered → hired`.

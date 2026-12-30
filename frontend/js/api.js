@@ -343,7 +343,6 @@
     apiFetch,
     load,
     get,
-    clearCache,
     escapeHtml,
     renderMarkdown,
     statusText,

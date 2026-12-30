@@ -1,39 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any, TypeVar
 from uuid import UUID
-
-from pydantic import BaseModel
-
-TModel = TypeVar("TModel", bound=BaseModel)
-
-
-class LLMProvider(ABC):
-    """Abstract LLM interface enabling provider swapping without domain coupling."""
-
-    @abstractmethod
-    async def generate_text(
-        self,
-        *,
-        system_prompt: str,
-        messages: list[dict[str, str]],
-        temperature: float = 0.2,
-    ) -> str:
-        """Generate a plain-text or markdown completion."""
-
-    @abstractmethod
-    async def generate_structured(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-        response_schema: type[TModel],
-        temperature: float = 0.1,
-    ) -> TModel:
-        """Generate a JSON response validated against response_schema."""
-
-    @abstractmethod
-    async def embed_text(self, text: str) -> list[float]:
-        """Compute an embedding vector for semantic retrieval."""
 
 
 class StorageProvider(ABC):
@@ -113,17 +79,3 @@ class DocumentParser(ABC):
     @abstractmethod
     def extract_text(self, data: bytes) -> str:
         """Extract plain text from raw document bytes."""
-
-
-class TaskDispatcher(ABC):
-    """Abstract background task dispatcher preserving organization_id across jobs."""
-
-    @abstractmethod
-    async def enqueue(
-        self,
-        *,
-        task_name: str,
-        organization_id: UUID,
-        payload: dict[str, Any],
-    ) -> str:
-        """Enqueue a background job and return a job identifier."""

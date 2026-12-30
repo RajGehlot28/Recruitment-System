@@ -41,11 +41,6 @@ class TenantScopedRepository(Generic[TModel]):
         res = await self._session.execute(stmt)
         return res.scalar_one_or_none()
 
-    async def list_all(self, *, limit: int = 100, offset: int = 0) -> list[TModel]:
-        stmt = self.scoped_select().limit(limit).offset(offset)
-        res = await self._session.execute(stmt)
-        return list(res.scalars().all())
-
     def add_scoped(self, entity: TModel) -> TModel:
         entity.organization_id = self._scope.organization_id  # type: ignore[attr-defined]
         self._session.add(entity)

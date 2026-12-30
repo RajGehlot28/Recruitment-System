@@ -26,22 +26,17 @@ class AgentLLMProvider(ABC):
     ) -> TModel:
         """Generate structured JSON validated by response_schema."""
 
-    @abstractmethod
-    async def embed_text(self, text: str) -> list[float]:
-        """Generate an embedding vector."""
-
 
 class GeminiAgentLLMProvider(AgentLLMProvider):
     """Google Gemini implementation using google-genai."""
 
-    def __init__(self, api_key: str, chat_model: str, embedding_model: str) -> None:
+    def __init__(self, api_key: str, chat_model: str) -> None:
         if not api_key:
             raise ValueError(
                 "GEMINI_API_KEY is required when LLM_PROVIDER=gemini in agent_backend/.env"
             )
         self._client = genai.Client(api_key=api_key)
         self._chat_model = chat_model
-        self._embedding_model = embedding_model
 
     async def generate_structured(
         self,
@@ -82,18 +77,6 @@ class GeminiAgentLLMProvider(AgentLLMProvider):
 
         raw = await asyncio.to_thread(_call)
         return response_schema.model_validate_json(raw)
-
-    async def embed_text(self, text: str) -> list[float]:
-        def _call() -> list[float]:
-            resp = self._client.models.embed_content(
-                model=self._embedding_model,
-                contents=text,
-            )
-            if resp.embeddings:
-                return list(resp.embeddings[0].values or [])
-            return []
-
-        return await asyncio.to_thread(_call)
 
 
 class MockAgentLLMProvider(AgentLLMProvider):
@@ -236,13 +219,6 @@ class MockAgentLLMProvider(AgentLLMProvider):
                 data[name] = False
         return response_schema.model_validate(data)
 
-    async def embed_text(self, text: str) -> list[float]:
-        vec = [0.0] * 16
-        for idx, ch in enumerate(text.encode("utf-8")):
-            vec[idx % 16] += (ch % 31) / 31.0
-        norm = sum(v * v for v in vec) ** 0.5 or 1.0
-        return [v / norm for v in vec]
-
 
 def build_agent_llm_provider(settings: AgentSettings) -> AgentLLMProvider:
     if settings.llm_provider == "mock":
@@ -250,5 +226,4 @@ def build_agent_llm_provider(settings: AgentSettings) -> AgentLLMProvider:
     return GeminiAgentLLMProvider(
         api_key=settings.gemini_api_key,
         chat_model=settings.gemini_chat_model,
-        embedding_model=settings.gemini_embedding_model,
     )

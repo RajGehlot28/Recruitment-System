@@ -5,6 +5,7 @@ from app.core.config import Settings
 from app.core.interfaces import PasswordHasher
 from app.core.tenancy import Role
 from app.db.models import Organization, OrganizationSettings, User, UserRole
+from app.modules.applications.consent import FUTURE_CONSENT_TEXT
 
 
 async def seed_default_organization_and_admin(
@@ -47,10 +48,7 @@ async def seed_default_organization_and_admin(
                     "logo_text": "HF",
                 },
                 templates={
-                    "consent_future_recruitment_text": (
-                        "I explicitly consent to my profile and resume being retained for "
-                        "future recruitment opportunities at this organization."
-                    )
+                    "consent_future_recruitment_text": FUTURE_CONSENT_TEXT
                 },
                 integration_credentials={},
                 retention_policy={"default_retention_days": 365},

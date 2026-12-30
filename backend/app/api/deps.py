@@ -11,9 +11,9 @@ from sqlalchemy.orm import joinedload
 
 from app.core.agent_client import AgentClient, build_agent_client
 from app.core.config import Settings, get_settings
-from app.core.interfaces import CacheProvider, LLMProvider, PasswordHasher, StorageProvider
+from app.core.interfaces import CacheProvider, PasswordHasher, StorageProvider
 from app.core.memo import org_scope_cache, user_context_cache
-from app.core.providers import build_cache_provider, build_llm_provider, build_storage_provider
+from app.core.providers import build_cache_provider, build_storage_provider
 from app.core.security import Argon2PasswordHasher, decode_jwt_token
 from app.core.tenancy import INTERNAL_ROLES, Role, TenantScope, UserContext
 from app.db.models import CandidateAccount, Organization, User
@@ -27,10 +27,6 @@ def _cached_hasher() -> PasswordHasher:
 
 def get_password_hasher() -> PasswordHasher:
     return _cached_hasher()
-
-
-def get_llm_provider(settings: Annotated[Settings, Depends(get_settings)]) -> LLMProvider:
-    return build_llm_provider(settings)
 
 
 def get_agent_client(settings: Annotated[Settings, Depends(get_settings)]) -> AgentClient:

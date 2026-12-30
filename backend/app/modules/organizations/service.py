@@ -14,6 +14,7 @@ from app.db.models import (
     User,
     UserRole,
 )
+from app.modules.applications.consent import FUTURE_CONSENT_TEXT
 from app.modules.organizations.schemas import (
     AdminOverviewResponse,
     OrganizationSettingsResponse,
@@ -69,7 +70,7 @@ class OrganizationService:
             logo_text=branding.get("logo_text", org.name[:2].upper()),
             consent_future_recruitment_text=templates.get(
                 "consent_future_recruitment_text",
-                "I consent to my profile being considered for future recruitment roles.",
+                FUTURE_CONSENT_TEXT,
             ),
         )
         if self._cache is not None:

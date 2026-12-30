@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "postgresql+asyncpg://hireflow:hireflow@localhost:5432/hireflow"
 
-    # Cache & Worker
+    # Cache
     redis_url: str = "redis://localhost:6379/0"
     use_in_memory_cache_fallback: bool = True
 
@@ -64,7 +64,6 @@ class Settings(BaseSettings):
     llm_provider: Literal["gemini", "mock"] = "gemini"
     gemini_api_key: str = ""
     gemini_chat_model: str = "gemini-3.5-flash-lite"
-    gemini_embedding_model: str = "text-embedding-004"
 
     # CORS & Public Career Portal Base URL (switch to live domain in V4 deployment)
     cors_origins: str = "http://localhost:3000"

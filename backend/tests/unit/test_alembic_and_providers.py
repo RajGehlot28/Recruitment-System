@@ -6,7 +6,6 @@ from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
 from alembic import command
-from app.core.providers import GeminiLLMProvider, MockLLMProvider
 from app.modules.documents.parsers import ResumeValidationError, validate_resume_file
 
 
@@ -50,27 +49,6 @@ def test_alembic_migration_upgrade_creates_all_v1_tables(tmp_path: Path, monkeyp
         get_settings.cache_clear()
 
 
-def test_gemini_provider_requires_api_key() -> None:
-    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
-        GeminiLLMProvider(
-            api_key="",
-            chat_model="gemini-2.5-flash",
-            embedding_model="text-embedding-004",
-        )
-
-
-@pytest.mark.asyncio
-async def test_mock_llm_provider_embedding_and_text() -> None:
-    llm = MockLLMProvider()
-    vec = await llm.embed_text("Python FastAPI")
-    assert len(vec) == 16
-    text = await llm.generate_text(
-        system_prompt="test",
-        messages=[{"role": "user", "content": "Need backend engineer"}],
-    )
-    assert "backend engineer" in text
-
-
 def test_resume_validation_rejects_oversize_and_empty() -> None:
     with pytest.raises(ResumeValidationError):
         validate_resume_file(
@@ -99,4 +77,3 @@ def test_async_database_url_normalizes_plain_postgres_and_render_ssl() -> None:
         s.async_database_url
         == "postgresql+asyncpg://user:pass@dpg-abc.oregon-postgres.render.com/mydb?ssl=require"
     )
-

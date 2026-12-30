@@ -42,6 +42,3 @@ class UserContext:
             organization_id=self.organization_id,
             organization_slug=self.organization_slug,
         )
-
-    def has_role(self, *allowed: Role) -> bool:
-        return bool(self.roles.intersection(allowed))

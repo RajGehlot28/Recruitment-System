@@ -18,7 +18,6 @@ from app.api.deps import (  # noqa: E402
     get_agent_client,
     get_background_session_factory,
     get_cache_provider,
-    get_llm_provider,
     get_password_hasher,
     get_storage_provider,
 )
@@ -27,7 +26,6 @@ from app.core.config import Settings, get_settings  # noqa: E402
 from app.core.providers import (  # noqa: E402
     InMemoryCacheProvider,
     LocalStorageProvider,
-    MockLLMProvider,
 )
 from app.core.security import Argon2PasswordHasher, create_jwt_token  # noqa: E402
 from app.core.tenancy import Role  # noqa: E402
@@ -191,7 +189,6 @@ async def client(
     app = create_app()
     storage = LocalStorageProvider(str(tmp_path / "storage"))
     cache = InMemoryCacheProvider()
-    llm = MockLLMProvider()
     agent = EmbeddedAgentClient(test_settings)
     hasher = Argon2PasswordHasher()
 
@@ -209,7 +206,6 @@ async def client(
     app.dependency_overrides[get_background_session_factory] = lambda: db_session_factory
     app.dependency_overrides[get_storage_provider] = lambda: storage
     app.dependency_overrides[get_cache_provider] = lambda: cache
-    app.dependency_overrides[get_llm_provider] = lambda: llm
     app.dependency_overrides[get_agent_client] = lambda: agent
     app.dependency_overrides[get_password_hasher] = lambda: hasher
 

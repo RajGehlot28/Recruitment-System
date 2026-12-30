@@ -2,7 +2,6 @@ import re
 from datetime import UTC, datetime
 from uuid import UUID
 
-from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,11 +25,6 @@ def _contains(value: str) -> str:
     """LIKE pattern that treats user input as literal text."""
     literal = value.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{literal}%"
-
-
-class GeneratedJDOutput(BaseModel):
-    title: str
-    content_markdown: str
 
 
 class JobService:

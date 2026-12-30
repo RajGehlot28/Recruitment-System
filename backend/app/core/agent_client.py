@@ -244,7 +244,6 @@ class EmbeddedAgentClient(_BaseAgentClient):
             llm_provider=settings.llm_provider,
             gemini_api_key=settings.gemini_api_key,
             gemini_chat_model=settings.gemini_chat_model,
-            gemini_embedding_model=settings.gemini_embedding_model,
         )
         self._app = create_agent_app()
         self._app.dependency_overrides[get_agent_settings] = lambda: agent_settings

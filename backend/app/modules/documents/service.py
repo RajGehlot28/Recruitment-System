@@ -3,7 +3,6 @@ import hashlib
 import logging
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.agent_client import AgentClient
@@ -16,14 +15,6 @@ from app.modules.audit.service import AuditService
 from app.modules.documents.parsers import parse_document_bytes, validate_resume_file
 
 logger = logging.getLogger("hireflow.documents")
-
-
-class ResumeExtractionOutput(BaseModel):
-    summary: str = ""
-    skills: list[str] = Field(default_factory=list)
-    years_of_experience: float | None = None
-    education: list[str] = Field(default_factory=list)
-    recent_roles: list[str] = Field(default_factory=list)
 
 
 class DocumentService:
