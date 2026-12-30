@@ -308,3 +308,26 @@ class AuditLog(Base, OrgScopedMixin, TimestampMixin):
     resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
     resource_id: Mapped[str] = mapped_column(String(64), nullable=False)
     metadata_json: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
+
+
+class MatchAssessment(Base, OrgScopedMixin, TimestampMixin):
+    """Latest requirement-by-requirement assessment of one application."""
+
+    __tablename__ = "match_assessments"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "application_id", name="uq_match_org_application"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    application_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("applications.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # Fingerprint of the requirements, resume text and method: changes mark it outdated.
+    input_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    results: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
+    flags: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(40), nullable=False)

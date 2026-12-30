@@ -23,6 +23,10 @@ async def _apply(client: AsyncClient, job_id: str, name: str, email: str) -> Non
 @pytest.mark.asyncio
 async def test_chat_reports_real_applications_and_confirms_changes(client: AsyncClient) -> None:
     job_id = await _publish_job(client)
+    await client.patch(
+        f"/api/v1/jobs/{job_id}",
+        json={"requirements": {"must_have_skills": ["Python", "PostgreSQL"]}},
+    )
     await _apply(client, job_id, "Raj Gehlot", "raj@example.com")
     await _apply(client, job_id, "Raj G", "rajg@example.com")
     client.cookies.clear()
@@ -42,8 +46,7 @@ async def test_chat_reports_real_applications_and_confirms_changes(client: Async
         return {row["candidate_name"]: row["status"] for row in rows}
 
     listed = await say("how many applications did we get, find me the best candidate")
-    assert "2 applications" in listed["content"]
-    assert "can't rank" in listed["content"]
+    assert "ranked against the job requirements" in listed["content"]
     assert "raj@example.com" not in listed["content"]
 
     skipped = await say("reject Raj Gehlot")

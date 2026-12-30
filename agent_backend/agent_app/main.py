@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from agent_app.config import AgentSettings, get_agent_settings
 from agent_app.flows.hr_assistant_flow import run_hr_assistant_flow
 from agent_app.flows.jd_flow import run_jd_generation_flow
+from agent_app.flows.matching_flow import run_matching_flow
 from agent_app.flows.resume_extraction_flow import run_resume_extraction_flow
 from agent_app.llm import AgentLLMProvider, build_agent_llm_provider
 from agent_app.schemas import (
@@ -12,6 +13,8 @@ from agent_app.schemas import (
     AssistantTurnResult,
     JDGenerateInput,
     JDGenerateResult,
+    MatchInput,
+    MatchResult,
     ResumeExtractInput,
     ResumeExtractResult,
 )
@@ -77,6 +80,17 @@ def create_agent_app() -> FastAPI:
         llm: Annotated[AgentLLMProvider, Depends(get_agent_llm)],
     ) -> ResumeExtractResult:
         return await run_resume_extraction_flow(llm, body)
+
+    @app.post(
+        "/agent/v1/match/assess",
+        response_model=MatchResult,
+        dependencies=[Depends(verify_service_token)],
+    )
+    async def match_assess(
+        body: MatchInput,
+        llm: Annotated[AgentLLMProvider, Depends(get_agent_llm)],
+    ) -> MatchResult:
+        return await run_matching_flow(llm, body)
 
     return app
 

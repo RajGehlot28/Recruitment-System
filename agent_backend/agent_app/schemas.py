@@ -80,3 +80,32 @@ class ResumeExtractResult(BaseModel):
     years_of_experience: float | None = None
     education: list[str] = Field(default_factory=list)
     recent_roles: list[str] = Field(default_factory=list)
+
+
+class MatchRequirement(BaseModel):
+    id: str
+    kind: Literal["must", "nice", "experience"]
+    text: str
+
+
+class MatchInput(BaseModel):
+    organization_id: UUID
+    requirements: list[MatchRequirement] = Field(min_length=1, max_length=40)
+    resume_text: str
+
+
+class RequirementAssessment(BaseModel):
+    requirement_id: str
+    verdict: Literal["met", "partial", "not_found"]
+    quote: str = ""
+
+
+class MatchJudgement(BaseModel):
+    """What the model is asked to return."""
+
+    assessments: list[RequirementAssessment] = Field(default_factory=list)
+
+
+class MatchResult(MatchJudgement):
+    model: str
+    prompt_version: str

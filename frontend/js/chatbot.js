@@ -4,6 +4,7 @@
     load,
     get,
     escapeHtml,
+    apiBase,
     showAlert,
     runSingleFlight,
     renderMarkdown,
@@ -49,10 +50,16 @@
       : `<div style="font-size:12px;color:#94a3b8;">No chat history yet.</div>`;
   }
 
+  function downloadLink(message) {
+    const file = message.metadata_json && message.metadata_json.download;
+    if (!file || !file.path.startsWith("/api/v1/")) return "";
+    return `<div class="row"><a class="btn" href="${escapeHtml(apiBase() + file.path)}">${escapeHtml(file.label)}</a></div>`;
+  }
+
   function bubble(message) {
     return message.role === "user"
       ? `<div class="chatgpt-bubble chatgpt-bubble-user">${escapeHtml(message.content)}</div>`
-      : `<div class="chatgpt-bubble chatgpt-bubble-assistant markdown">${renderMarkdown(message.content)}</div>`;
+      : `<div class="chatgpt-bubble chatgpt-bubble-assistant markdown">${renderMarkdown(message.content)}</div>${downloadLink(message)}`;
   }
 
   // Draws only the open thread, so a late reply can never appear in another one.

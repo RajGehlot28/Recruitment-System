@@ -18,7 +18,9 @@ from app.modules.applications.router import router as applications_router
 from app.modules.assistant.router import router as assistant_router
 from app.modules.auth.router import router as auth_router
 from app.modules.jobs.router import router as jobs_router
+from app.modules.matching.router import router as matching_router
 from app.modules.organizations.router import router as organizations_router
+from app.modules.reports.router import router as reports_router
 from app.modules.users.router import router as users_router
 
 logger = logging.getLogger("hireflow.api")
@@ -109,6 +111,8 @@ def create_app() -> FastAPI:
     app.include_router(jobs_router)
     app.include_router(assistant_router)
     app.include_router(applications_router)
+    app.include_router(matching_router)
+    app.include_router(reports_router)
     return app
 
 

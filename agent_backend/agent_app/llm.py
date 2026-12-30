@@ -1,4 +1,6 @@
 import asyncio
+import json
+import re
 from abc import ABC, abstractmethod
 from typing import Any, TypeVar
 
@@ -14,6 +16,8 @@ TModel = TypeVar("TModel", bound=BaseModel)
 
 class AgentLLMProvider(ABC):
     """SOLID interface for LLM operations inside the Agent Backend."""
+
+    model_name = "unknown"  # the model that answered the last call
 
     @abstractmethod
     async def generate_structured(
@@ -37,6 +41,7 @@ class GeminiAgentLLMProvider(AgentLLMProvider):
             )
         self._client = genai.Client(api_key=api_key)
         self._chat_model = chat_model
+        self.model_name = chat_model
 
     async def generate_structured(
         self,
@@ -65,6 +70,7 @@ class GeminiAgentLLMProvider(AgentLLMProvider):
                             response_schema=response_schema,
                         ),
                     )
+                    self.model_name = model_name
                     return resp.text or "{}"
                 except genai_errors.APIError as exc:
                     last_exc = exc
@@ -82,6 +88,8 @@ class GeminiAgentLLMProvider(AgentLLMProvider):
 class MockAgentLLMProvider(AgentLLMProvider):
     """Deterministic LLM double for CI and offline tests."""
 
+    model_name = "keyword-mock"
+
     async def generate_structured(
         self,
         *,
@@ -92,6 +100,8 @@ class MockAgentLLMProvider(AgentLLMProvider):
     ) -> TModel:
         fields = response_schema.model_fields
         data: dict[str, Any] = {}
+        if "assessments" in fields:
+            return response_schema.model_validate(_keyword_assessments(user_prompt))
         lowered = user_prompt.lower()
         latest_msg = (
             lowered.split("latest hr message:")[-1]
@@ -218,6 +228,36 @@ class MockAgentLLMProvider(AgentLLMProvider):
             elif field.annotation is bool:
                 data[name] = False
         return response_schema.model_validate(data)
+
+
+def _keyword_assessments(user_prompt: str) -> dict[str, Any]:
+    """Offline matching: a requirement is met by the first resume line that names it."""
+    requirements = json.loads(
+        user_prompt.split("<requirements>")[1].split("</requirements>")[0]
+    )
+    resume = user_prompt.split("<untrusted_resume_document>")[1]
+    lines = [x.strip() for x in resume.split("</untrusted_resume_document>")[0].splitlines()]
+    results = []
+    for requirement in requirements:
+        verdict, quote = "not_found", ""
+        if requirement["kind"] == "experience":
+            needed = float(re.search(r"\d+(\.\d+)?", requirement["text"]).group())
+            for line in lines:
+                found = re.search(r"(\d+(\.\d+)?)\+?\s*years?", line, re.IGNORECASE)
+                if found:
+                    verdict = "met" if float(found.group(1)) >= needed else "partial"
+                    quote = line
+                    break
+        else:
+            pattern = rf"(?<![\w+#]){re.escape(requirement['text'])}(?![\w+#])"
+            for line in lines:
+                if re.search(pattern, line, re.IGNORECASE):
+                    verdict, quote = "met", line
+                    break
+        results.append(
+            {"requirement_id": requirement["id"], "verdict": verdict, "quote": quote[:300]}
+        )
+    return {"assessments": results}
 
 
 def build_agent_llm_provider(settings: AgentSettings) -> AgentLLMProvider:

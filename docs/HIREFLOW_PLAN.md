@@ -100,6 +100,20 @@ Each created internal user (`users`) holds strictly **one** role (`recruiter` or
   - Golden datasets & automated evals (extraction, retrieval, matching, routing/tool use, hallucination & evidence correctness), regression tests, model/prompt version tracking, AI quality dashboard.
   - Prompt injection protection, untrusted document isolation, Pydantic output validation, tool allowlisting, PII protection, security tests, privacy & retention workflows.
 
+#### Version 2 milestones
+
+| # | Milestone | State | Calendar time (team part-time) |
+| :-- | :--- | :--- | :--- |
+| 1 | Requirement-wise matching with verified evidence, ranking on the HR page and in the chatbot, injection filtering, first golden set | Built; awaiting review | Review and hardening: 2-3 days |
+| 2 | Candidate and shortlist PDF reports, from the HR page and the chatbot | Built; awaiting review | Review and hardening: 1-2 days |
+| 3 | Central candidate database, duplicate detection, comparison view, shortlist metrics | Not started | 1-1.5 weeks |
+| 4 | Rediscovery with consent validation and withdrawal, communication drafts with approval | Not started | 1.5 weeks |
+| 5 | Larger evals (extraction, routing, bias), AI quality dashboard, security tests, retention | Not started | 1.5-2 weeks |
+
+Realistic total: 6-7 weeks. Reports are generated on demand and not stored; they use the saved assessment and never call the AI. Built-in PDF fonts cover Western European characters only. No dedicated QA, security or privacy role exists: Backend & Cloud owns evals and security, Full-Stack owns release testing, and someone must be named to review privacy.
+
+**Matching rules (milestone 1):** the model reports a verdict and a quote per requirement; the API drops any quote not found in the resume, then computes the score itself (must-haves and experience weigh 1.0, nice-to-haves 0.4) and ranks by must-haves first. Contact details, the name and instruction-like sentences are removed before the resume is sent. Matching never changes an application.
+
 ### Version 3 — Recruitment Operations & Automation *(Est. 7–9 weeks part-time)*
 - **Features:**
   - Interview questions, rubrics, assessments, coding/technical assignments.

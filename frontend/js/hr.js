@@ -25,6 +25,15 @@
   const appsList = $("applicants-list");
 
   const ACTIVE_STATUSES = new Set(["draft", "pending_approval", "published"]);
+  const SHORTLIST_STATUSES = new Set([
+    "shortlisted",
+    "interview_scheduled",
+    "under_evaluation",
+    "selected",
+    "offered",
+    "hired",
+  ]);
+
   let jobsList = [];
   let selectedId = null;
   let detail = null;
@@ -124,7 +133,42 @@
       : `<p class="muted" style="margin:0;">No Job Description yet. Write one, generate one, or use the Chatbot.</p>`;
   }
 
-  function applicantCard(a) {
+  let applicantList = [];
+  let ranking = null;
+
+  const VERDICTS = { met: ["\u2713", "Met"], partial: ["\u25d0", "Partly"], not_found: ["\u2717", "Not shown"] };
+
+  function matchHtml(match) {
+    if (!match) return "";
+    const warning = match.flags.length
+      ? `<div class="match-warning">This resume contains text that tries to instruct the AI. It was ignored: check the resume yourself.</div>`
+      : "";
+    if (match.state === "no_resume") return `${warning}<div class="muted">No readable resume to assess.</div>`;
+    if (match.state === "outdated") {
+      return `${warning}<div class="muted">The requirements or resume changed. Rank again.</div>`;
+    }
+    if (match.state !== "assessed") return warning;
+    const rows = match.results
+      .map((r) => {
+        const [icon, word] = VERDICTS[r.verdict];
+        const evidence = r.quote
+          ? `<q>${escapeHtml(r.quote)}</q>`
+          : `<span class="muted">${r.unverified ? "The AI's quote was not in the resume, so it does not count" : "No evidence in the resume"}</span>`;
+        return `<li class="verdict-${r.verdict}">
+          <span aria-hidden="true">${icon}</span>
+          <div><strong>${escapeHtml(r.text)}</strong>${r.kind === "nice" ? " (nice to have)" : ""} <span class="muted">${word}</span><br />${evidence}</div>
+        </li>`;
+      })
+      .join("");
+    return `${warning}
+      <div class="match-summary">
+        <strong>#${match.rank} &middot; ${match.score}% match</strong>
+        <span class="muted">${match.must_met} of ${match.must_total} must-haves met</span>
+      </div>
+      <details><summary>Evidence for each requirement</summary><ul class="evidence">${rows}</ul></details>`;
+  }
+
+  function applicantCard(a, match) {
     const snap = a.applicant_snapshot || {};
     const skills = (a.parsed_profile && a.parsed_profile.skills) || [];
     const initials = a.candidate_name
@@ -148,6 +192,7 @@
       .map((skill) => `<span class="chip">${escapeHtml(skill)}</span>`)
       .join("");
     const more = skills.length > 10 ? `<span class="chip">+${skills.length - 10}</span>` : "";
+    const report = `<a class="btn btn-outline" href="${escapeHtml(apiBase())}/api/v1/applications/${encodeURIComponent(a.id)}/report">Download report</a>`;
     const control = a.next_statuses.length
       ? `<div class="row">
            <select class="select status-select" aria-label="Next status for ${escapeHtml(a.candidate_name)}">
@@ -167,10 +212,11 @@
           </div>
           <div class="muted">${contact}</div>
           <div class="muted">Applied ${escapeHtml(new Date(a.applied_at).toLocaleDateString())} &middot; Future consent: ${a.future_recruitment_consent ? "Yes" : "No"}</div>
+          ${matchHtml(match)}
           ${chips ? `<div class="chips">${chips}${more}</div>` : ""}
           ${a.cover_note ? `<details><summary>Cover letter</summary><div class="cover-note">${escapeHtml(a.cover_note)}</div></details>` : ""}
           <div class="applicant-actions">
-            <div class="row">${resume}${linkedin}</div>
+            <div class="row">${resume}${report}${linkedin}</div>
             ${control}
           </div>
         </div>
@@ -182,9 +228,48 @@
     // The cached job list can be behind, so the loaded applicants decide the tab.
     if (!tabChosen && !editing) showTab(apps.length ? "applicants" : "description");
     $("applicants-title").textContent = `Applicants (${apps.length})`;
-    appsList.innerHTML = apps.length
-      ? apps.map(applicantCard).join("")
+    applicantList = apps;
+    drawApplicants();
+  }
+
+  function drawApplicants() {
+    const matches = new Map();
+    const order = new Map();
+    ((ranking && ranking.job_id === selectedId && ranking.candidates) || []).forEach((m, i) => {
+      matches.set(m.application_id, m);
+      order.set(m.application_id, i);
+    });
+    const position = (a) => (order.has(a.id) ? order.get(a.id) : Number.MAX_SAFE_INTEGER);
+    const sorted = [...applicantList].sort((a, b) => position(a) - position(b));
+    appsList.innerHTML = sorted.length
+      ? sorted.map((a) => applicantCard(a, matches.get(a.id))).join("")
       : `<p class="muted" style="margin:0;">No applications yet.</p>`;
+    drawRankingBar(matches);
+  }
+
+  function drawRankingBar(matches) {
+    $("ranking-bar").classList.toggle("hidden", !applicantList.length);
+    const values = [...matches.values()];
+    const waiting = values.filter((m) => m.state === "not_assessed" || m.state === "outdated").length;
+    const ranked = values.filter((m) => m.state === "assessed").length;
+    let note = "Compare resumes with the job requirements, with evidence for each.";
+    if (ranking && ranking.job_id === selectedId && !ranking.requirement_count) {
+      note = "Add requirements to this job in the Chatbot to rank applicants.";
+    } else if (ranked) {
+      note = `${ranked} ranked${waiting ? `, ${waiting} to assess` : ""}. A guide only: you decide.`;
+    }
+    $("ranking-note").textContent = note;
+    const link = $("shortlist-report");
+    link.classList.toggle("hidden", !applicantList.some((a) => SHORTLIST_STATUSES.has(a.status)));
+    link.href = `${apiBase()}/api/v1/jobs/${encodeURIComponent(selectedId)}/shortlist-report`;
+  }
+
+  function loadRanking(jobId) {
+    return load(`/api/v1/jobs/${jobId}/ranking`, (data) => {
+      if (jobId !== selectedId) return;
+      ranking = data;
+      drawApplicants();
+    }).catch(() => {});
   }
 
   let tabChosen = false;
@@ -229,6 +314,7 @@
         if (id === selectedId) loadingEl.innerHTML = "";
       })
       .catch((err) => fail(err, "Failed to load job"));
+    void loadRanking(id);
     void load(`/api/v1/jobs/${id}/applications`, (apps) => renderApplicants(id, apps)).catch(
       (err) => fail(err, "Failed to load applicants")
     );
@@ -399,6 +485,25 @@
     });
   });
 
+  $("rank-btn").addEventListener("click", (e) => {
+    const jobId = selectedId;
+    void runSingleFlight(e.currentTarget, "Reading resumes...", async () => {
+      showAlert(alertEl, "", "error");
+      try {
+        const data = await apiFetch(`/api/v1/jobs/${jobId}/ranking`, { method: "POST" });
+        if (jobId !== selectedId) return;
+        ranking = data;
+        drawApplicants();
+        const unfinished = data.failed + data.remaining;
+        if (unfinished) {
+          showAlert(alertEl, `${unfinished} applicant(s) still to assess. Rank again to continue.`, "error");
+        }
+      } catch (err) {
+        showAlert(alertEl, err.message || "Could not rank applicants", "error");
+      }
+    });
+  });
+
   appsList.addEventListener("change", (e) => {
     const card = e.target.closest("[data-app-id]");
     if (!card || !e.target.matches(".status-select")) return;
@@ -432,6 +537,7 @@
         showAlert(alertEl, err.message || "Failed to update status", "error");
       }
       await load(`/api/v1/jobs/${jobId}/applications`, (apps) => renderApplicants(jobId, apps));
+      await loadRanking(jobId);
     });
   });
 

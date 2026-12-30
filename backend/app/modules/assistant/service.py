@@ -13,6 +13,7 @@ from app.modules.applications.status import label
 from app.modules.assistant.applicants import (
     Reply,
     describe_applicants,
+    describe_ranking,
     is_applicant_question,
     is_cancellation,
     is_confirmation,
@@ -20,6 +21,7 @@ from app.modules.assistant.applicants import (
     is_report_request,
     match_applicants,
     propose_status_change,
+    report_reply,
     requested_status,
 )
 from app.modules.assistant.intents import (
@@ -40,6 +42,7 @@ from app.modules.jobs.schemas import (
     RequirementsPayload,
 )
 from app.modules.jobs.service import JobService
+from app.modules.matching.service import MatchingService
 
 
 class AssistantService:
@@ -191,18 +194,17 @@ class AssistantService:
         job, jobs = await self._job_for_message(conv, message)
         applicants = await service.list_job_applications(job.id) if job else []
 
-        if status:
+        # "shortlist report" asks for a document, not a status change.
+        if status and not wants_report:
             matches = match_applicants(message, applicants)
             if matches:
                 return propose_status_change(matches, status)
-            if not (ranking or question or wants_report):
+            if not (ranking or question):
                 return None
         if wants_report:
-            return Reply(
-                "Candidate reports are not available yet. They are planned for Version 2, "
-                "and the final hiring report for Version 3. Applicant details and resumes "
-                "are on the HR jobs page."
-            )
+            if job is None:
+                return Reply("Which job is the report for? Name it and ask again.")
+            return report_reply(message, job.id, job.title, applicants)
         if job is None:
             if not jobs:
                 return Reply("There are no jobs yet, so there are no applications.")
@@ -211,13 +213,13 @@ class AssistantService:
             )
             return Reply(f"Applications per job:\n\n{rows}\n\nName a job to see its applicants.")
 
-        text = describe_applicants(job.title, applicants)
         if ranking and applicants:
-            text = (
-                "I can't rank applicants yet. Matching with evidence from each resume is "
-                f"planned for Version 2, so here is everyone who applied.\n\n{text}"
-            )
-        return Reply(text)
+            try:
+                view = await MatchingService(self._session, self._actor).rank(job.id, self._agent)
+            except ValueError as exc:
+                return Reply(f"{exc}\n\n{describe_applicants(job.title, applicants)}")
+            return Reply(describe_ranking(view))
+        return Reply(describe_applicants(job.title, applicants))
 
     async def _finish_applicant_turn(
         self,
@@ -229,6 +231,8 @@ class AssistantService:
         metadata: dict = {"applicant_data": True}
         if reply.pending_status:
             metadata["pending_status"] = reply.pending_status
+        if reply.download:
+            metadata["download"] = reply.download
         assistant_msg = AssistantMessage(
             conversation_id=conv.id,
             role="assistant",

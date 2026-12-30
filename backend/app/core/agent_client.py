@@ -72,6 +72,18 @@ class AgentResumeResultDTO(BaseModel):
     recent_roles: list[str] = Field(default_factory=list)
 
 
+class AgentAssessmentDTO(BaseModel):
+    requirement_id: str
+    verdict: str
+    quote: str = ""
+
+
+class AgentMatchResultDTO(BaseModel):
+    assessments: list[AgentAssessmentDTO] = Field(default_factory=list)
+    model: str
+    prompt_version: str
+
+
 class AgentClient(ABC):
     """SOLID interface bridging HireFlow API/Worker to the dedicated Agent Backend."""
 
@@ -112,6 +124,17 @@ class AgentClient(ABC):
         extracted_text: str,
     ) -> AgentResumeResultDTO:
         """Extract structured candidate data from untrusted resume text."""
+
+
+    @abstractmethod
+    async def assess_match(
+        self,
+        *,
+        organization_id: UUID,
+        requirements: list[dict[str, str]],
+        resume_text: str,
+    ) -> AgentMatchResultDTO:
+        """Check untrusted resume text against requirements, quoting evidence."""
 
 
 class _BaseAgentClient(AgentClient):
@@ -196,6 +219,24 @@ class _BaseAgentClient(AgentClient):
             },
         )
         return AgentResumeResultDTO.model_validate(data)
+
+
+    async def assess_match(
+        self,
+        *,
+        organization_id: UUID,
+        requirements: list[dict[str, str]],
+        resume_text: str,
+    ) -> AgentMatchResultDTO:
+        data = await self._post(
+            "/agent/v1/match/assess",
+            {
+                "organization_id": str(organization_id),
+                "requirements": requirements,
+                "resume_text": resume_text,
+            },
+        )
+        return AgentMatchResultDTO.model_validate(data)
 
 
 class HttpAgentClient(_BaseAgentClient):
