@@ -30,7 +30,7 @@ from app.modules.matching.scoring import (
 logger = logging.getLogger("hireflow.matching")
 
 # Applications that are over are not ranked.
-_CLOSED_STATUSES = ("withdrawn", "rejected", "offer_declined", "revoked")
+CLOSED_STATUSES = ("withdrawn", "rejected", "offer_declined", "revoked")
 MAX_PER_RUN = 20
 _CONCURRENCY = 3
 
@@ -84,7 +84,7 @@ class MatchingService:
                 .where(
                     Application.organization_id == org,
                     Application.job_id == job.id,
-                    Application.status.not_in(() if include_closed else _CLOSED_STATUSES),
+                    Application.status.not_in(() if include_closed else CLOSED_STATUSES),
                 )
                 .order_by(Application.applied_at)
             )

@@ -4,7 +4,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, computed_field
 
-from app.modules.applications.consent import is_consent_active
 from app.modules.applications.status import WITHDRAWABLE
 
 
@@ -51,7 +50,6 @@ class ApplicationCreateRequest(BaseModel):
     linkedin_url: str | None = Field(default=None, max_length=300)
     cover_note: str | None = Field(default=None, max_length=3000)
     consent_application_processing: bool = True
-    consent_future_recruitment: bool = False
 
 
 class ApplicationStatusUpdateRequest(BaseModel):
@@ -98,24 +96,5 @@ class RecruiterApplicationResponse(BaseModel):
     resume_parse_status: str | None
     parsed_profile: dict[str, Any]
     applicant_snapshot: dict[str, Any] = Field(default_factory=dict)
-    future_recruitment_consent: bool
     cover_note: str | None = None
     applied_at: datetime
-
-
-class FutureConsentUpdateRequest(BaseModel):
-    granted: bool
-
-
-class ConsentRecordResponse(BaseModel):
-    id: UUID
-    purpose: str
-    granted: bool
-    policy_version: str
-    captured_at: datetime
-    withdrawn_at: datetime | None
-
-    @computed_field
-    @property
-    def active(self) -> bool:
-        return is_consent_active(self.granted, self.captured_at, self.withdrawn_at)

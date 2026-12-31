@@ -58,7 +58,7 @@ async def test_chat_reports_real_applications_and_confirms_changes(client: Async
     assert "Which applicant" in ambiguous["content"]
 
     proposal = await say("reject Raj Gehlot")
-    assert proposal["metadata_json"]["pending_status"]["to"] == "rejected"
+    assert proposal["metadata_json"]["pending_status"][0]["to"] == "rejected"
     assert (await statuses())["Raj Gehlot"] == "under_review"  # nothing until confirmed
 
     await say("Confirm")
@@ -166,3 +166,65 @@ async def test_login_lasts_seven_days(client: AsyncClient) -> None:
     cookies = response.headers.get_list("set-cookie")
     assert len(cookies) == 2
     assert all("Max-Age=604800" in cookie for cookie in cookies)
+
+
+@pytest.mark.asyncio
+async def test_them_means_the_people_just_discussed(client: AsyncClient) -> None:
+    job_id = await _publish_job(client)
+    await _apply(client, job_id, "Karan Malhotra", "karan@example.com")
+    await _apply(client, job_id, "Nikhil Reddy", "nikhil@example.com")
+    await _apply(client, job_id, "Simran Kaur", "simran@example.com")
+    client.cookies.clear()
+    await client.post("/api/v1/auth/login", json=ADMIN)
+    conv = (
+        await client.post("/api/v1/assistant/conversations", json={"job_id": job_id})
+    ).json()["id"]
+
+    async def say(message: str) -> dict:
+        response = await client.post(
+            f"/api/v1/assistant/conversations/{conv}/messages", json={"message": message}
+        )
+        return response.json()["assistant_message"]
+
+    async def statuses() -> dict[str, str]:
+        rows = (await client.get(f"/api/v1/jobs/{job_id}/applications")).json()
+        return {row["candidate_name"]: row["status"] for row in rows}
+
+    await say("compare Karan Malhotra and Nikhil Reddy")
+    early = await say("send them a mail and update their status in to shortlisted")
+    assert "cannot move to shortlisted" in early["content"]  # review comes first
+    assert "No email was sent" in early["content"]
+
+    proposal = await say("move both of them to under review")
+    assert len(proposal["metadata_json"]["pending_status"]) == 2
+    assert set((await statuses()).values()) == {"submitted"}  # nothing until confirmed
+    asked = await say("have you updated their status?")
+    assert asked["metadata_json"]["pending_status"]  # still waiting
+    await say("Confirm")
+
+    both = await say("shortlist Karan Malhotra and Nikhil Reddy, and email them")
+    assert len(both["metadata_json"]["pending_status"]) == 2
+    await say("Confirm")
+    assert await statuses() == {
+        "Karan Malhotra": "shortlisted",
+        "Nikhil Reddy": "shortlisted",
+        "Simran Kaur": "submitted",
+    }
+
+
+@pytest.mark.asyncio
+async def test_status_change_finds_the_job_the_person_applied_to(client: AsyncClient) -> None:
+    job_id = await _publish_job(client)
+    await _publish_job(client)  # a second job, so the chat cannot assume which one is meant
+    await _apply(client, job_id, "Asha Rao", "asha.rao@example.com")
+    client.cookies.clear()
+    await client.post("/api/v1/auth/login", json=ADMIN)
+    conv = (await client.post("/api/v1/assistant/conversations", json={})).json()["id"]
+
+    response = await client.post(
+        f"/api/v1/assistant/conversations/{conv}/messages",
+        json={"message": "move Asha Rao to under review"},
+    )
+
+    change = response.json()["assistant_message"]["metadata_json"]["pending_status"]
+    assert [item["to"] for item in change] == ["under_review"]

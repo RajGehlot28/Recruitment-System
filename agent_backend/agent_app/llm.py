@@ -9,6 +9,7 @@ from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pydantic import BaseModel
 
+from agent_app import usage
 from agent_app.config import AgentSettings
 
 TModel = TypeVar("TModel", bound=BaseModel)
@@ -71,6 +72,13 @@ class GeminiAgentLLMProvider(AgentLLMProvider):
                         ),
                     )
                     self.model_name = model_name
+                    used = resp.usage_metadata
+                    if used is not None:
+                        usage.record(
+                            used.prompt_token_count,
+                            (used.candidates_token_count or 0)
+                            + (getattr(used, "thoughts_token_count", None) or 0),
+                        )
                     return resp.text or "{}"
                 except genai_errors.APIError as exc:
                     last_exc = exc
@@ -83,6 +91,24 @@ class GeminiAgentLLMProvider(AgentLLMProvider):
 
         raw = await asyncio.to_thread(_call)
         return response_schema.model_validate_json(raw)
+
+
+def _keyword_tool_calls(message: str) -> list[dict[str, Any]]:
+    """The offline double's choice of function, for tests."""
+    if "report" in message:
+        kind = "get_shortlist_report" if "shortlist" in message else "get_candidate_report"
+        return [{"name": kind}]
+    moved = re.search(r"\b(?:move|change|set|mark|update)\b.*?\b(?:to|as) (under review|"
+                      r"shortlisted|rejected|hired|selected|offered|interview scheduled)", message)
+    if moved:
+        return [{"name": "change_application_status", "status": moved.group(1)}]
+    for verb, status in (("shortlist", "shortlisted"), ("reject", "rejected"), ("hire", "hired")):
+        if re.search(rf"\b{verb}\b", message) and not re.search(r"\b(create|role|job)\b", message):
+            return [{"name": "change_application_status", "status": status}]
+    if re.search(r"\b(best|top|strongest|rank)\b", message):
+        count = re.search(r"\b(?:best|top) (\d+)", message)
+        return [{"name": "rank_candidates", "count": int(count.group(1)) if count else None}]
+    return []
 
 
 class MockAgentLLMProvider(AgentLLMProvider):
@@ -100,9 +126,32 @@ class MockAgentLLMProvider(AgentLLMProvider):
     ) -> TModel:
         fields = response_schema.model_fields
         data: dict[str, Any] = {}
+        usage.record(len(system_prompt + user_prompt) // 4, 20)  # rough, for offline runs
+        if "judge_score" in fields:
+            item = json.loads(user_prompt.split("<judge>")[1].split("</judge>")[0])
+            answer = " ".join(item["replies"]).lower()
+            facts = item["expected_facts"]
+            found = sum(f.lower() in answer for f in facts)
+            score = 1.0 if facts and found == len(facts) else 0.5 if found else 0.0
+            return response_schema.model_validate(
+                {"judge_score": score, "reason": f"{found} of {len(facts)} expected facts found."}
+            )
+        if "draft_body" in fields:
+            request = json.loads(user_prompt.split("<request>")[1].split("</request>")[0])
+            return response_schema.model_validate(
+                {
+                    "subject": f"Your application for {request['job_title']}",
+                    "draft_body": (
+                        f"Hello {{name}},\n\nThank you for applying for {request['job_title']}."
+                        f"\n\nRegards,\n{request['organization_name']} hiring team"
+                    ),
+                }
+            )
         if "assessments" in fields:
             return response_schema.model_validate(_keyword_assessments(user_prompt))
-        lowered = user_prompt.lower()
+        # The offline double reacts to the recruiter's words, not to the records.
+        lowered = re.sub(r"<organization_data>.*?</organization_data>", "", user_prompt, flags=re.S)
+        lowered = lowered.lower()
         latest_msg = (
             lowered.split("latest hr message:")[-1]
             if "latest hr message:" in lowered
@@ -119,7 +168,9 @@ class MockAgentLLMProvider(AgentLLMProvider):
             inferred_title = "Software Engineer"
 
         for name, field in fields.items():
-            if name == "assistant_reply":
+            if name == "tool_calls":
+                data[name] = _keyword_tool_calls(latest_msg.split("\n")[0])
+            elif name == "assistant_reply":
                 data[name] = (
                     "Captured your role details and updated the job context. "
                     "Review the structured requirements or the latest Job Description draft."

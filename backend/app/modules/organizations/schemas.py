@@ -11,7 +11,6 @@ class PublicBrandingResponse(BaseModel):
     primary_color: str
     accent_color: str
     logo_text: str
-    consent_future_recruitment_text: str
 
 
 class OrganizationSettingsResponse(BaseModel):
@@ -40,4 +39,3 @@ class AdminOverviewResponse(BaseModel):
     active_recruiters: int
     active_interviewers: int
     recent_jobs: list[dict[str, Any]]
-    recent_applications: list[dict[str, Any]]

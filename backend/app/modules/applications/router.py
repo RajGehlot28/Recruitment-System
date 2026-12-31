@@ -31,9 +31,7 @@ from app.modules.applications.schemas import (
     CandidateApplicationResponse,
     CandidateProfileResponse,
     CandidateProfileUpdateRequest,
-    ConsentRecordResponse,
     DocumentResponse,
-    FutureConsentUpdateRequest,
     RecruiterApplicationResponse,
 )
 from app.modules.applications.service import CandidatePortalService, RecruiterApplicationService
@@ -178,28 +176,6 @@ async def decline_offer(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
-
-@router.get("/api/v1/candidate/consents", response_model=list[ConsentRecordResponse])
-async def list_candidate_consents(
-    session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],
-    candidate: Annotated[UserContext, Depends(require_candidate)],
-) -> list[ConsentRecordResponse]:
-    return await CandidatePortalService(session, candidate).list_consents()
-
-
-@router.post(
-    "/api/v1/candidate/consents/future-recruitment",
-    response_model=ConsentRecordResponse,
-)
-async def update_future_recruitment_consent(
-    body: FutureConsentUpdateRequest,
-    session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],
-    candidate: Annotated[UserContext, Depends(require_candidate)],
-) -> ConsentRecordResponse:
-    return await CandidatePortalService(session, candidate).set_future_recruitment_consent(
-        body.granted
-    )
 
 
 @router.get(

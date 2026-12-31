@@ -17,20 +17,11 @@ from app.db.models import Application, Organization
 from app.db.repository import TenantScopedRepository
 from app.modules.applications.schemas import RecruiterApplicationResponse
 from app.modules.applications.service import RecruiterApplicationService
-from app.modules.applications.status import label
+from app.modules.applications.status import SHORTLIST_STATUSES, label
 from app.modules.audit.service import AuditService
 from app.modules.matching.schemas import CandidateMatch
 from app.modules.matching.service import MatchingService
 from app.modules.reports.pdf import CandidateSection, candidate_report, shortlist_report
-
-SHORTLIST_STATUSES = (
-    "shortlisted",
-    "interview_scheduled",
-    "under_evaluation",
-    "selected",
-    "offered",
-    "hired",
-)
 
 
 @dataclass(frozen=True)

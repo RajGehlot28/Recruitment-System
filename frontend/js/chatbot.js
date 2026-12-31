@@ -230,7 +230,7 @@
   );
 
   void requireSession({
-    allow: (user) => user.roles.includes("recruiter") || user.roles.includes("admin"),
+    allow: (user) => user.roles.includes("recruiter") && !user.roles.includes("admin"),
     redirect: "/login",
     onReady: () => void start(),
   });

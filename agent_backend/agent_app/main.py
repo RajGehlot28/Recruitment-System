@@ -2,21 +2,30 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 
+from agent_app import usage
 from agent_app.config import AgentSettings, get_agent_settings
+from agent_app.flows import draft_flow, hr_assistant_flow, matching_flow, resume_extraction_flow
+from agent_app.flows.draft_flow import run_draft_flow
 from agent_app.flows.hr_assistant_flow import run_hr_assistant_flow
 from agent_app.flows.jd_flow import run_jd_generation_flow
+from agent_app.flows.judge_flow import run_judge_flow
 from agent_app.flows.matching_flow import run_matching_flow
 from agent_app.flows.resume_extraction_flow import run_resume_extraction_flow
-from agent_app.llm import AgentLLMProvider, build_agent_llm_provider
+from agent_app.llm import AgentLLMProvider, GeminiAgentLLMProvider, build_agent_llm_provider
 from agent_app.schemas import (
     AssistantTurnInput,
     AssistantTurnResult,
+    DraftInput,
+    DraftResult,
     JDGenerateInput,
     JDGenerateResult,
+    JudgeInput,
+    JudgeResult,
     MatchInput,
     MatchResult,
     ResumeExtractInput,
     ResumeExtractResult,
+    VersionsResult,
 )
 
 
@@ -43,6 +52,15 @@ def create_agent_app() -> FastAPI:
         version="0.1.0",
         description="Dedicated LangGraph & Gemini orchestration service for HireFlow",
     )
+
+    @app.middleware("http")
+    async def report_token_usage(request, call_next):
+        used = usage.start()
+        response = await call_next(request)
+        response.headers["x-llm-prompt-tokens"] = str(used["prompt"])
+        response.headers["x-llm-completion-tokens"] = str(used["completion"])
+        response.headers["x-llm-calls"] = str(used["calls"])
+        return response
 
     @app.get("/health")
     async def health() -> dict[str, str]:
@@ -91,6 +109,52 @@ def create_agent_app() -> FastAPI:
         llm: Annotated[AgentLLMProvider, Depends(get_agent_llm)],
     ) -> MatchResult:
         return await run_matching_flow(llm, body)
+
+    @app.post(
+        "/agent/v1/draft",
+        response_model=DraftResult,
+        dependencies=[Depends(verify_service_token)],
+    )
+    async def draft_message(
+        body: DraftInput,
+        llm: Annotated[AgentLLMProvider, Depends(get_agent_llm)],
+    ) -> DraftResult:
+        return await run_draft_flow(llm, body)
+
+    @app.post(
+        "/agent/v1/judge",
+        response_model=JudgeResult,
+        dependencies=[Depends(verify_service_token)],
+    )
+    async def judge(
+        body: JudgeInput,
+        llm: Annotated[AgentLLMProvider, Depends(get_agent_llm)],
+        settings: Annotated[AgentSettings, Depends(get_agent_settings)],
+    ) -> JudgeResult:
+        if settings.llm_provider == "gemini" and settings.eval_judge_model:
+            llm = GeminiAgentLLMProvider(settings.gemini_api_key, settings.eval_judge_model)
+        graded = await run_judge_flow(llm, body)
+        # Judges sometimes answer 0.8 or 0.3: use the nearest allowed score.
+        score = 1.0 if graded.judge_score >= 0.75 else 0.5 if graded.judge_score >= 0.25 else 0.0
+        return JudgeResult(score=score, reason=graded.reason[:400], model=llm.model_name)
+
+    @app.post(
+        "/agent/v1/versions",
+        response_model=VersionsResult,
+        dependencies=[Depends(verify_service_token)],
+    )
+    async def versions(
+        llm: Annotated[AgentLLMProvider, Depends(get_agent_llm)],
+    ) -> VersionsResult:
+        return VersionsResult(
+            model=llm.model_name,
+            prompts={
+                "matching": matching_flow.PROMPT_VERSION,
+                "extraction": resume_extraction_flow.PROMPT_VERSION,
+                "routing": hr_assistant_flow.PROMPT_VERSION,
+                "draft": draft_flow.PROMPT_VERSION,
+            },
+        )
 
     return app
 

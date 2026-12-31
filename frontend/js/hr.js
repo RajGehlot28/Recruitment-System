@@ -13,6 +13,7 @@
     requireSession,
     signOut,
   } = window.HireFlowAPI;
+  const { openCompare, openDrafts, evidenceItem } = window.HireFlowHR;
 
   const $ = (id) => document.getElementById(id);
   const alertEl = $("hr-alert");
@@ -25,14 +26,8 @@
   const appsList = $("applicants-list");
 
   const ACTIVE_STATUSES = new Set(["draft", "pending_approval", "published"]);
-  const SHORTLIST_STATUSES = new Set([
-    "shortlisted",
-    "interview_scheduled",
-    "under_evaluation",
-    "selected",
-    "offered",
-    "hired",
-  ]);
+  // Applications that are out of the process are not ranked.
+  const UNRANKED_STATUSES = new Set(["rejected", "withdrawn", "offer_declined", "revoked"]);
 
   let jobsList = [];
   let selectedId = null;
@@ -135,8 +130,7 @@
 
   let applicantList = [];
   let ranking = null;
-
-  const VERDICTS = { met: ["\u2713", "Met"], partial: ["\u25d0", "Partly"], not_found: ["\u2717", "Not shown"] };
+  const compared = new Set();
 
   function matchHtml(match) {
     if (!match) return "";
@@ -145,21 +139,10 @@
       : "";
     if (match.state === "no_resume") return `${warning}<div class="muted">No readable resume to assess.</div>`;
     if (match.state === "outdated") {
-      return `${warning}<div class="muted">The requirements or resume changed. Rank again.</div>`;
+      return `${warning}<div class="muted">The requirements or resume changed. Ask the Chatbot to rank again.</div>`;
     }
     if (match.state !== "assessed") return warning;
-    const rows = match.results
-      .map((r) => {
-        const [icon, word] = VERDICTS[r.verdict];
-        const evidence = r.quote
-          ? `<q>${escapeHtml(r.quote)}</q>`
-          : `<span class="muted">${r.unverified ? "The AI's quote was not in the resume, so it does not count" : "No evidence in the resume"}</span>`;
-        return `<li class="verdict-${r.verdict}">
-          <span aria-hidden="true">${icon}</span>
-          <div><strong>${escapeHtml(r.text)}</strong>${r.kind === "nice" ? " (nice to have)" : ""} <span class="muted">${word}</span><br />${evidence}</div>
-        </li>`;
-      })
-      .join("");
+    const rows = match.results.map(evidenceItem).join("");
     return `${warning}
       <div class="match-summary">
         <strong>#${match.rank} &middot; ${match.score}% match</strong>
@@ -211,12 +194,14 @@
             <span class="pill status-${escapeHtml(a.status)}">${escapeHtml(statusText(a.status))}</span>
           </div>
           <div class="muted">${contact}</div>
-          <div class="muted">Applied ${escapeHtml(new Date(a.applied_at).toLocaleDateString())} &middot; Future consent: ${a.future_recruitment_consent ? "Yes" : "No"}</div>
+          <div class="muted">Applied ${escapeHtml(new Date(a.applied_at).toLocaleDateString())}</div>
           ${matchHtml(match)}
+          ${!match && ranking && ranking.job_id === selectedId && ranking.candidates.some((m) => m.state === "assessed") && UNRANKED_STATUSES.has(a.status) ? `<div class="muted">Not ranked: this application is closed.</div>` : ""}
+          ${match && match.state === "assessed" ? `<label class="muted"><input type="checkbox" data-compare ${compared.has(a.id) ? "checked" : ""} /> Compare</label>` : ""}
           ${chips ? `<div class="chips">${chips}${more}</div>` : ""}
           ${a.cover_note ? `<details><summary>Cover letter</summary><div class="cover-note">${escapeHtml(a.cover_note)}</div></details>` : ""}
           <div class="applicant-actions">
-            <div class="row">${resume}${report}${linkedin}</div>
+            <div class="row">${resume}${report}${linkedin}<button type="button" class="btn btn-outline" data-drafts>Messages</button></div>
             ${control}
           </div>
         </div>
@@ -241,10 +226,39 @@
     });
     const position = (a) => (order.has(a.id) ? order.get(a.id) : Number.MAX_SAFE_INTEGER);
     const sorted = [...applicantList].sort((a, b) => position(a) - position(b));
+    // A redraw (ranking arriving late) must not wipe a status already being chosen.
+    const chosen = [...appsList.querySelectorAll(".status-select")]
+      .filter((select) => select.value)
+      .map((select) => [select.closest("[data-app-id]").dataset.appId, select.value]);
     appsList.innerHTML = sorted.length
       ? sorted.map((a) => applicantCard(a, matches.get(a.id))).join("")
       : `<p class="muted" style="margin:0;">No applications yet.</p>`;
+    chosen.forEach(([id, value]) => {
+      const card = appsList.querySelector(`[data-app-id="${id}"]`);
+      const select = card && card.querySelector(".status-select");
+      if (!select || ![...select.options].some((o) => o.value === value)) return;
+      select.value = value;
+      card.querySelector("[data-update]").disabled = false;
+    });
     drawRankingBar(matches);
+    drawCompareButton();
+  }
+
+  function comparable() {
+    if (!ranking || ranking.job_id !== selectedId) return [];
+    return ranking.candidates
+      .filter((m) => m.state === "assessed" && compared.has(m.application_id))
+      .map((match) => ({
+        match,
+        name: (applicantList.find((a) => a.id === match.application_id) || {}).candidate_name || "",
+      }));
+  }
+
+  function drawCompareButton() {
+    const count = comparable().length;
+    const button = $("compare-btn");
+    button.classList.toggle("hidden", count < 2);
+    button.textContent = `Compare ${count} candidates`;
   }
 
   function drawRankingBar(matches) {
@@ -252,16 +266,13 @@
     const values = [...matches.values()];
     const waiting = values.filter((m) => m.state === "not_assessed" || m.state === "outdated").length;
     const ranked = values.filter((m) => m.state === "assessed").length;
-    let note = "Compare resumes with the job requirements, with evidence for each.";
+    let note = 'To rank applicants, ask the Chatbot: "best candidates for this job".';
     if (ranking && ranking.job_id === selectedId && !ranking.requirement_count) {
       note = "Add requirements to this job in the Chatbot to rank applicants.";
     } else if (ranked) {
       note = `${ranked} ranked${waiting ? `, ${waiting} to assess` : ""}. A guide only: you decide.`;
     }
     $("ranking-note").textContent = note;
-    const link = $("shortlist-report");
-    link.classList.toggle("hidden", !applicantList.some((a) => SHORTLIST_STATUSES.has(a.status)));
-    link.href = `${apiBase()}/api/v1/jobs/${encodeURIComponent(selectedId)}/shortlist-report`;
   }
 
   function loadRanking(jobId) {
@@ -297,6 +308,7 @@
       jobDetailEl.classList.add("hidden");
       const summary = jobsList.find((job) => job.id === id);
       tabChosen = false;
+      compared.clear();
       showTab(summary && summary.applications_count ? "applicants" : "description");
       appsList.innerHTML = loaderHtml("Loading applicants...");
       $("applicants-title").textContent = "Applicants";
@@ -485,30 +497,33 @@
     });
   });
 
-  $("rank-btn").addEventListener("click", (e) => {
-    const jobId = selectedId;
-    void runSingleFlight(e.currentTarget, "Reading resumes...", async () => {
-      showAlert(alertEl, "", "error");
-      try {
-        const data = await apiFetch(`/api/v1/jobs/${jobId}/ranking`, { method: "POST" });
-        if (jobId !== selectedId) return;
-        ranking = data;
-        drawApplicants();
-        const unfinished = data.failed + data.remaining;
-        if (unfinished) {
-          showAlert(alertEl, `${unfinished} applicant(s) still to assess. Rank again to continue.`, "error");
-        }
-      } catch (err) {
-        showAlert(alertEl, err.message || "Could not rank applicants", "error");
-      }
-    });
-  });
-
   appsList.addEventListener("change", (e) => {
     const card = e.target.closest("[data-app-id]");
     if (!card || !e.target.matches(".status-select")) return;
     card.querySelector("[data-update]").disabled = !e.target.value;
   });
+
+  appsList.addEventListener("change", (e) => {
+    const card = e.target.closest("[data-app-id]");
+    if (!card || !e.target.matches("[data-compare]")) return;
+    if (e.target.checked && compared.size >= 4) {
+      e.target.checked = false;
+      showAlert(alertEl, "Compare up to 4 candidates at a time.", "error");
+      return;
+    }
+    if (e.target.checked) compared.add(card.dataset.appId);
+    else compared.delete(card.dataset.appId);
+    drawCompareButton();
+  });
+
+  appsList.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-drafts]");
+    if (!button) return;
+    const card = button.closest("[data-app-id]");
+    openDrafts(card.dataset.appId, card.dataset.name);
+  });
+
+  $("compare-btn").addEventListener("click", () => openCompare(comparable()));
 
   appsList.addEventListener("click", async (e) => {
     const button = e.target.closest("[data-update]");
@@ -560,11 +575,10 @@
   );
 
   void requireSession({
-    allow: (user) => user.roles.includes("recruiter") || user.roles.includes("admin"),
+    allow: (user) => user.roles.includes("recruiter") && !user.roles.includes("admin"),
     redirect: "/login",
     onReady: (user) => {
       $("hr-identity").textContent = `${user.full_name} · Recruiter Workspace`;
-      if (user.roles.includes("admin")) $("admin-link").classList.remove("hidden");
       void loadJobs();
     },
   });

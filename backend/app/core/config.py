@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     llm_provider: Literal["gemini", "mock"] = "gemini"
     gemini_api_key: str = ""
     gemini_chat_model: str = "gemini-3.5-flash-lite"
+    eval_judge_model: str = ""  # used when the agent runs inside this process
 
     # CORS & Public Career Portal Base URL (switch to live domain in V4 deployment)
     cors_origins: str = "http://localhost:3000"

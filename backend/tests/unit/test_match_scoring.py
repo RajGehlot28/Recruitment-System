@@ -1,13 +1,14 @@
-import json
-
 import pytest
 
+from app.core.agent_client import EmbeddedAgentClient
+from app.core.config import Settings
 from app.modules.matching.scoring import (
     build_requirements,
     prepare_resume,
     summarise,
     verify_assessments,
 )
+from app.modules.quality.runner import SUITES
 
 REQUIREMENTS = build_requirements(
     {"must_have_skills": ["Python"], "nice_to_have_skills": ["Docker"], "experience_years": 3}
@@ -40,13 +41,12 @@ def test_a_claim_needs_a_quote_from_the_resume() -> None:
 
 
 @pytest.mark.asyncio
-async def test_golden_set_runs_and_injection_cannot_claim_a_requirement() -> None:
-    from agent_app.llm import MockAgentLLMProvider
-
-    from evals.run_matching_eval import GOLDEN, evaluate
-
-    report = await evaluate(MockAgentLLMProvider())
-    cases = json.loads(GOLDEN.read_text(encoding="utf-8"))["cases"]
-    assert not [m for m in report["false_met"] if m.startswith("injected")]
-    assert report["quotes_rejected"] == 0
-    assert any(c.get("injection") for c in cases)
+async def test_golden_sets_run_and_injection_cannot_claim_anything() -> None:
+    agent = EmbeddedAgentClient(
+        Settings(llm_provider="mock", jwt_secret_key="test-secret-key-at-least-32-characters")
+    )
+    results = {name: await suite(agent) for name, suite in SUITES.items()}
+    assert all(r.total for r in results.values())
+    matching = results["matching"]
+    assert not [m for m in matching.extra["false_met"] if m.startswith("injected")]
+    assert matching.extra["quotes_rejected"] == 0

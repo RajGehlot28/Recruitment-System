@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -15,13 +14,11 @@ from app.db.models import (
     JobDescription,
 )
 from app.db.repository import TenantScopedRepository
-from app.modules.applications.consent import is_consent_active
 from app.modules.applications.schemas import (
     ApplicationCreateRequest,
     CandidateApplicationResponse,
     CandidateProfileResponse,
     CandidateProfileUpdateRequest,
-    ConsentRecordResponse,
     DocumentResponse,
     NextStatus,
     RecruiterApplicationResponse,
@@ -243,22 +240,13 @@ class CandidatePortalService:
         self._app_repo.add_scoped(app)
         await self._session.flush()
 
-        # Record mandatory application processing consent + separate explicit future consent
+        # Record the required consent to process this application
         self._consent_repo.add_scoped(
             ConsentRecord(
                 candidate_id=cand.id,
                 application_id=app.id,
                 purpose="application_processing",
                 granted=True,
-                policy_version="v1.0",
-            )
-        )
-        self._consent_repo.add_scoped(
-            ConsentRecord(
-                candidate_id=cand.id,
-                application_id=app.id,
-                purpose="future_recruitment",
-                granted=bool(body.consent_future_recruitment),
                 policy_version="v1.0",
             )
         )
@@ -270,10 +258,7 @@ class CandidatePortalService:
             action="application.submitted",
             resource_type="application",
             resource_id=str(app.id),
-            metadata={
-                "job_id": str(job.id),
-                "future_recruitment_consent": bool(body.consent_future_recruitment),
-            },
+            metadata={"job_id": str(job.id)},
         )
         return CandidateApplicationResponse(
             id=app.id,
@@ -354,59 +339,6 @@ class CandidatePortalService:
         )
         return {"id": str(app.id), "status": app.status}
 
-    async def list_consents(self) -> list[ConsentRecordResponse]:
-        _, cand = await self._get_account_and_candidate()
-        rows = (
-            await self._session.execute(
-                self._consent_repo.scoped_select()
-                .where(ConsentRecord.candidate_id == cand.id)
-                .order_by(ConsentRecord.captured_at.desc())
-            )
-        ).scalars().all()
-        return [
-            ConsentRecordResponse(
-                id=r.id,
-                purpose=r.purpose,
-                granted=r.granted,
-                policy_version=r.policy_version,
-                captured_at=r.captured_at,
-                withdrawn_at=r.withdrawn_at,
-            )
-            for r in rows
-        ]
-
-    async def set_future_recruitment_consent(self, granted: bool) -> ConsentRecordResponse:
-        _, cand = await self._get_account_and_candidate()
-        now = datetime.now(UTC)
-        rec = ConsentRecord(
-            candidate_id=cand.id,
-            application_id=None,
-            purpose="future_recruitment",
-            granted=granted,
-            policy_version="v1.0",
-            captured_at=now,
-            withdrawn_at=None if granted else now,
-        )
-        self._consent_repo.add_scoped(rec)
-        await self._session.flush()
-        await self._audit.log(
-            actor_type="candidate",
-            actor_id=self._actor.user_id,
-            action="consent.future_recruitment_updated",
-            resource_type="consent_record",
-            resource_id=str(rec.id),
-            metadata={"granted": granted},
-        )
-        return ConsentRecordResponse(
-            id=rec.id,
-            purpose=rec.purpose,
-            granted=rec.granted,
-            policy_version=rec.policy_version,
-            captured_at=rec.captured_at,
-            withdrawn_at=rec.withdrawn_at,
-        )
-
-
 class RecruiterApplicationService:
     """Recruiter & Admin scoped view and human-driven status management of applications."""
 
@@ -436,26 +368,8 @@ class RecruiterApplicationService:
             )
         ).all()
 
-        candidate_ids = list({cand.id for _, cand, _ in rows})
-        latest_consent_by_cand: dict[UUID, ConsentRecord] = {}
-        if candidate_ids:
-            consent_rows = (
-                await self._session.execute(
-                    select(ConsentRecord)
-                    .where(
-                        ConsentRecord.organization_id == self._scope.organization_id,
-                        ConsentRecord.candidate_id.in_(candidate_ids),
-                        ConsentRecord.purpose == "future_recruitment",
-                    )
-                    .order_by(ConsentRecord.captured_at.desc())
-                )
-            ).scalars().all()
-            for cr in consent_rows:
-                latest_consent_by_cand.setdefault(cr.candidate_id, cr)
-
         results: list[RecruiterApplicationResponse] = []
         for app, cand, doc in rows:
-            latest_future = latest_consent_by_cand.get(cand.id)
             snap = app.applicant_snapshot or {}
             results.append(
                 RecruiterApplicationResponse(
@@ -474,14 +388,6 @@ class RecruiterApplicationService:
                     resume_parse_status=doc.parse_status if doc else None,
                     parsed_profile=cand.parsed_profile,
                     applicant_snapshot=snap,
-                    future_recruitment_consent=bool(
-                        latest_future
-                        and is_consent_active(
-                            latest_future.granted,
-                            latest_future.captured_at,
-                            latest_future.withdrawn_at,
-                        )
-                    ),
                     cover_note=app.cover_note,
                     applied_at=app.applied_at,
                 )

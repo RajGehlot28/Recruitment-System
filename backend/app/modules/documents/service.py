@@ -13,6 +13,7 @@ from app.db.models import Candidate, Document
 from app.db.repository import TenantScopedRepository
 from app.modules.audit.service import AuditService
 from app.modules.documents.parsers import parse_document_bytes, validate_resume_file
+from app.modules.matching.scoring import prepare_resume
 
 logger = logging.getLogger("hireflow.documents")
 
@@ -153,6 +154,8 @@ async def parse_resume(
         if doc is None:
             return
         storage_key, filename, mime_type = doc.storage_key, doc.filename, doc.mime_type
+        owner = await TenantScopedRepository(session, scope, Candidate).get_by_id(doc.candidate_id)
+        owner_name = owner.full_name if owner else ""
 
     extracted_text: str | None = None
     structured: dict = {}
@@ -168,7 +171,7 @@ async def parse_resume(
             result = await agent.extract_resume(
                 organization_id=scope.organization_id,
                 document_id=document_id,
-                extracted_text=extracted_text,
+                extracted_text=prepare_resume(extracted_text, owner_name)[0],
             )
             structured = result.model_dump()
     except Exception:

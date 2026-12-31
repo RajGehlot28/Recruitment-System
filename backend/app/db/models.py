@@ -271,7 +271,7 @@ class Application(Base, OrgScopedMixin, TimestampMixin):
 
 
 class ConsentRecord(Base, OrgScopedMixin, TimestampMixin):
-    """Tracks separate, explicit candidate consent (including future_recruitment)."""
+    """The candidate's consent to have an application processed."""
 
     __tablename__ = "consent_records"
 
@@ -287,7 +287,7 @@ class ConsentRecord(Base, OrgScopedMixin, TimestampMixin):
     )
     purpose: Mapped[str] = mapped_column(
         String(64), nullable=False, index=True
-    )  # application_processing | future_recruitment
+    )  # application_processing
     granted: Mapped[bool] = mapped_column(Boolean, nullable=False)
     policy_version: Mapped[str] = mapped_column(String(32), default="v1.0", nullable=False)
     captured_at: Mapped[datetime] = mapped_column(
@@ -331,3 +331,58 @@ class MatchAssessment(Base, OrgScopedMixin, TimestampMixin):
     flags: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
     model: Mapped[str] = mapped_column(String(120), nullable=False)
     prompt_version: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+class CommunicationDraft(Base, OrgScopedMixin, TimestampMixin):
+    """A message to a candidate that a person must approve. Sending is not done here."""
+
+    __tablename__ = "communication_drafts"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    application_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("applications.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    created_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EvalRun(Base, OrgScopedMixin, TimestampMixin):
+    """One run of a golden set against the configured model."""
+
+    __tablename__ = "eval_runs"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    suite: Mapped[str] = mapped_column(String(40), nullable=False)
+    passed: Mapped[int] = mapped_column(Integer, nullable=False)
+    total: Mapped[int] = mapped_column(Integer, nullable=False)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    details: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
+
+
+class EvalResult(Base, OrgScopedMixin, TimestampMixin):
+    """One golden-set question in one evaluation run, with the judge's and a person's score."""
+
+    __tablename__ = "eval_results"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "run_id", "item_id", name="uq_eval_results_item"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    run_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    item_id: Mapped[str] = mapped_column(String(20), nullable=False)
+    record: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)

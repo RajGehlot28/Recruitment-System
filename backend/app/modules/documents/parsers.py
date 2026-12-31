@@ -1,5 +1,6 @@
 import io
 import re
+import unicodedata
 from pathlib import Path
 
 from docx import Document as DocxDocument
@@ -81,9 +82,17 @@ class DocxDocumentParser(DocumentParser):
         return "\n".join(parts).strip()
 
 
+def tidy_text(text: str) -> str:
+    """Make extracted text consistent: PostgreSQL rejects NUL, and PDFs split words."""
+    text = unicodedata.normalize("NFKC", text.replace("\x00", ""))
+    text = re.sub(r"(?<=[a-z])-\n(?=[a-z])", "", text)
+    lines = (re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines())
+    return "\n".join(line for line in lines if line)
+
+
 def parse_document_bytes(mime_type: str, filename: str, data: bytes) -> str:
     parsers: list[DocumentParser] = [PdfDocumentParser(), DocxDocumentParser()]
     for parser in parsers:
         if parser.supports(mime_type, filename):
-            return parser.extract_text(data)
+            return tidy_text(parser.extract_text(data))
     raise ResumeValidationError("No parser available for uploaded file type")
