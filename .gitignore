@@ -10,12 +10,8 @@ venv/
 htmlcov/
 .coverage
 
-# Node / Next.js
+# Node
 node_modules/
-.next/
-out/
-dist/
-*.tsbuildinfo
 
 # Env & local storage
 .env

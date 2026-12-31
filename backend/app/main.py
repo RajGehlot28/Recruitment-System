@@ -1,0 +1,115 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError
+
+from app.core.agent_client import AgentError
+from app.core.config import get_settings
+from app.core.memo import clear_all_caches, clear_data_caches
+from app.core.security import Argon2PasswordHasher
+from app.db.seed import seed_default_organization_and_admin
+from app.db.session import get_session_factory, init_engine, keep_pool_warm, warm_pool
+from app.modules.applications.router import router as applications_router
+from app.modules.assistant.router import router as assistant_router
+from app.modules.auth.router import router as auth_router
+from app.modules.jobs.router import router as jobs_router
+from app.modules.organizations.router import router as organizations_router
+from app.modules.users.router import router as users_router
+
+logger = logging.getLogger("hireflow.api")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    init_engine(settings)
+    keepalive = None
+    if settings.app_env != "test":
+        factory = get_session_factory()
+        try:
+            async with factory() as session:
+                await seed_default_organization_and_admin(
+                    session,
+                    settings=settings,
+                    hasher=Argon2PasswordHasher(),
+                )
+                await session.commit()
+        except Exception:
+            # Allow app startup even if DB isn't migrated yet during build/health probes
+            logger.exception("Startup seeding skipped")
+        await warm_pool()
+        keepalive = asyncio.create_task(keep_pool_warm())
+    yield
+    if keepalive is not None:
+        keepalive.cancel()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title="HireFlow API",
+        version="0.1.0",
+        description="HireFlow Recruitment Platform (Version 1)",
+        lifespan=lifespan,
+    )
+    clear_all_caches()
+
+    @app.middleware("http")
+    async def invalidate_cache_on_write(request: Request, call_next):
+        response = await call_next(request)
+        if request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400:
+            clear_data_caches()
+        return response
+
+    @app.exception_handler(AgentError)
+    async def agent_unavailable(_request: Request, exc: AgentError) -> JSONResponse:
+        logger.error("Agent backend call failed: %s", exc)
+        return JSONResponse(
+            status_code=502,
+            content={"detail": "The AI assistant is unavailable right now. Please try again."},
+        )
+
+    @app.exception_handler(IntegrityError)
+    async def duplicate_record(_request: Request, _exc: IntegrityError) -> JSONResponse:
+        return JSONResponse(
+            status_code=409, content={"detail": "This record already exists. Please refresh."}
+        )
+
+    async def database_unavailable(_request: Request, exc: Exception) -> JSONResponse:
+        logger.error("Database unavailable: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "The database is not reachable right now. Please try again."},
+        )
+
+    for error in (OperationalError, InterfaceError, ConnectionError, TimeoutError, OSError):
+        app.add_exception_handler(error, database_unavailable)
+
+    app.add_middleware(GZipMiddleware, minimum_size=800)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "service": "hireflow-api"}
+
+    app.include_router(auth_router)
+    app.include_router(organizations_router)
+    app.include_router(users_router)
+    app.include_router(jobs_router)
+    app.include_router(assistant_router)
+    app.include_router(applications_router)
+    return app
+
+
+app = create_app()

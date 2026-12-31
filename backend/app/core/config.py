@@ -1,0 +1,110 @@
+from functools import lru_cache
+from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "HireFlow"
+    app_env: Literal["development", "test", "staging", "production"] = "development"
+    default_org_slug: str = "hireflow"
+    default_org_name: str = "HireFlow"
+
+    # Auth & Cookies
+    jwt_secret_key: str = Field(
+        default="dev-only-insecure-secret-change-in-production-32bytes",
+        min_length=32,
+    )
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 10080  # 7 days
+    refresh_token_expire_days: int = 7
+    cookie_secure: bool = False
+    cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    access_cookie_name: str = "hf_access_token"
+    refresh_cookie_name: str = "hf_refresh_token"
+
+    # Initial seeded Admin (local/dev default)
+    seed_admin_email: str = "admin@mail.com"
+    seed_admin_password: str = "admin@123"
+    seed_admin_name: str = "HireFlow Admin"
+
+    # Database
+    database_url: str = "postgresql+asyncpg://hireflow:hireflow@localhost:5432/hireflow"
+
+    # Cache
+    redis_url: str = "redis://localhost:6379/0"
+    use_in_memory_cache_fallback: bool = True
+
+    # Storage (S3/MinIO or local fallback)
+    storage_backend: Literal["s3", "local"] = "s3"
+    local_storage_path: str = "./local_storage"
+    s3_endpoint_url: str | None = "http://localhost:9000"
+    s3_access_key: str = "minioadmin"
+    s3_secret_key: str = "minioadmin"
+    s3_bucket_name: str = "hireflow-documents"
+    s3_region: str = "us-east-1"
+
+    # Uploads
+    max_resume_bytes: int = 5 * 1024 * 1024  # 5 MB
+
+    # Agent Backend (http -> separate agent_backend service; embedded -> local import)
+    agent_backend_mode: Literal["http", "embedded"] = "http"
+    agent_backend_url: str = "http://localhost:8001"
+    agent_service_token: str = "hireflow-dev-agent-token-change-in-production"
+
+    # LLM Provider (used in embedded mode or unit tests)
+    llm_provider: Literal["gemini", "mock"] = "gemini"
+    gemini_api_key: str = ""
+    gemini_chat_model: str = "gemini-3.5-flash-lite"
+
+    # CORS & Public Career Portal Base URL (switch to live domain in V4 deployment)
+    cors_origins: str = "http://localhost:3000"
+    public_portal_base_url: str = "http://localhost:3000"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def async_database_url(self) -> str:
+        """
+        Normalize plain postgres:// or postgresql:// URLs (e.g. Render, Railway, Heroku)
+        into postgresql+asyncpg:// so SQLAlchemy async works cleanly on Windows & Linux.
+        """
+        url = self.database_url.strip()
+        if url.startswith("postgres://"):
+            url = "postgresql+asyncpg://" + url[len("postgres://") :]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+
+        if url.startswith("postgresql+asyncpg://"):
+            parts = urlsplit(url)
+            query_items = dict(parse_qsl(parts.query, keep_blank_values=True))
+            if "sslmode" in query_items:
+                sslmode = query_items.pop("sslmode")
+                if sslmode in {"require", "verify-ca", "verify-full"}:
+                    query_items.setdefault("ssl", "require")
+            if (
+                parts.hostname
+                and parts.hostname.endswith(".render.com")
+                and "ssl" not in query_items
+            ):
+                query_items["ssl"] = "require"
+            new_query = urlencode(query_items)
+            url = urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, new_query, parts.fragment)
+            )
+        return url
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,11 @@
+{
+  "name": "hireflow-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HireFlow static HTML/CSS/JS frontend served with zero build dependencies",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check js/api.js && node --check js/portal-jobs.js && node --check js/job-detail.js && node --check js/portal-login.js && node --check js/portal-dashboard.js && node --check js/staff-login.js && node --check js/admin.js && node --check js/hr.js && node --check js/chatbot.js && node --check js/interviewer.js"
+  }
+}

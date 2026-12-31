@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Candidate Sign In</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <main class="auth-center">
+    <div class="card auth-card stack">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+        <div>
+          <h1 id="auth-heading" style="margin:0;font-size:20px;">Candidate Sign In</h1>
+          <p class="muted" style="margin:4px 0 0 0;">Apply, upload your resume, and track your status.</p>
+        </div>
+        <a href="/" class="muted" style="color:var(--primary-color);font-weight:600;">Back to Jobs</a>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#f1f5f9;padding:4px;border-radius:8px;">
+        <button id="tab-login" type="button" class="btn">Sign In</button>
+        <button id="tab-register" type="button" class="btn btn-outline">Register</button>
+      </div>
+
+      <div id="cand-auth-alert" class="alert hidden"></div>
+
+      <form id="cand-auth-form" class="stack">
+        <div id="register-fields" class="stack hidden">
+          <div>
+            <label class="field-label" for="cand-name">Full Name</label>
+            <input id="cand-name" class="input" type="text" placeholder="Raj Gehlot" />
+          </div>
+          <div>
+            <label class="field-label" for="cand-phone">Phone</label>
+            <input id="cand-phone" class="input" type="tel" maxlength="40" placeholder="+91 ..." />
+          </div>
+          <div>
+            <label class="field-label" for="cand-location">Location</label>
+            <input id="cand-location" class="input" type="text" placeholder="Jaipur" />
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label" for="cand-email">Email</label>
+          <input id="cand-email" class="input" type="email" required />
+        </div>
+        <div>
+          <label class="field-label" for="cand-password">Password</label>
+          <input id="cand-password" class="input" type="password" required minlength="6" />
+        </div>
+
+        <button id="cand-submit" type="submit" class="btn">Sign In</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/portal-login.js"></script>
+</body>
+</html>
