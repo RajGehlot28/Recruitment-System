@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Interviewer Workspace</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="auth-gate" class="auth-center">
+    <p class="muted">Verifying interviewer session...</p>
+  </div>
+  <div id="protected-shell" class="hidden">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1 style="margin:0;font-size:18px;">Interviewer Workspace</h1>
+        <p id="int-identity" class="muted" style="margin:0;">Loading...</p>
+      </div>
+      <div class="nav">
+        <a href="/" class="muted">Career Portal</a>
+        <button id="int-logout" type="button" class="btn btn-outline">Sign Out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container stack">
+    <section class="card stack">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2 style="margin:0;font-size:16px;">Upcoming Interviews (<span id="upcoming-count">0</span>)</h2>
+        <span id="int-note" class="muted"></span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Candidate Name</th>
+              <th>Email</th>
+              <th>Resume</th>
+              <th>Zoom Link</th>
+            </tr>
+          </thead>
+          <tbody id="upcoming-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card stack">
+      <h2 style="margin:0;font-size:16px;">Past Interviews (<span id="past-count">0</span>)</h2>
+      <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Candidate Name</th>
+              <th>Email</th>
+              <th>Resume</th>
+              <th>Zoom Link</th>
+            </tr>
+          </thead>
+          <tbody id="past-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/interviewer.js"></script>
+</body>
+</html>

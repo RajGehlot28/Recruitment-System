@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Job Details</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div id="brand-logo" class="brand-badge">HF</div>
+        <div>
+          <h1 id="brand-title">HireFlow Careers</h1>
+          <p id="brand-tagline">Explore open roles and apply with confidence.</p>
+        </div>
+      </div>
+      <nav class="nav">
+        <a href="/" class="btn btn-outline">&larr; All Open Positions</a>
+        <a href="/portal/dashboard" class="btn btn-outline">Candidate Portal</a>
+        <a href="/portal/login" id="portal-signin-btn" class="btn">Candidate Sign In</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container stack" style="max-width:860px;">
+    <div id="job-alert" class="alert hidden"></div>
+
+    <section id="job-loading" class="card" style="text-align:center;padding:36px;">
+      <p class="muted" style="margin:0;">Loading job details...</p>
+    </section>
+
+    <section id="job-card" class="card stack hidden">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;border-bottom:1px solid var(--border);padding-bottom:16px;flex-wrap:wrap;">
+        <div>
+          <h2 id="job-title" style="margin:0;font-size:22px;"></h2>
+          <p id="job-meta" class="muted" style="margin:6px 0 0 0;"></p>
+        </div>
+        <button id="open-apply-btn" type="button" class="btn">Apply for this Role</button>
+      </div>
+
+      <div id="job-jd" class="markdown"></div>
+    </section>
+
+    <section id="apply-section" class="card stack hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="margin:0;font-size:17px;">Apply for <span id="apply-role-name"></span></h3>
+        <button id="cancel-apply-btn" type="button" class="btn btn-outline">Cancel</button>
+      </div>
+
+      <div id="apply-loading"></div>
+
+      <form id="job-apply-form" class="stack">
+        <div class="grid-2">
+          <div>
+            <label class="field-label" for="apply-name">Full Name <span class="required-star">*</span></label>
+            <input id="apply-name" class="input" type="text" required />
+          </div>
+          <div>
+            <label class="field-label" for="apply-email">Email <span class="required-star">*</span></label>
+            <input id="apply-email" class="input" type="email" required />
+          </div>
+          <div>
+            <label class="field-label" for="apply-phone">Phone <span class="required-star">*</span></label>
+            <input id="apply-phone" class="input" type="text" placeholder="+91 ..." required />
+          </div>
+          <div>
+            <label class="field-label" for="apply-location">Location</label>
+            <input id="apply-location" class="input" type="text" placeholder="Jaipur" />
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label" for="apply-linkedin">LinkedIn URL</label>
+          <input id="apply-linkedin" class="input" type="url" placeholder="https://linkedin.com/in/..." />
+        </div>
+
+        <div>
+          <label class="field-label">Upload Your Resume (PDF / DOCX, max 5 MB) <span class="required-star">*</span></label>
+          <div class="card" style="background:#f8fafc;padding:12px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <strong id="last-resume-name" style="font-size:13px;">No resume uploaded yet</strong>
+              <div id="last-resume-hint" class="muted">Upload a PDF or DOCX resume to attach it.</div>
+            </div>
+            <div>
+              <input id="job-resume-upload" type="file" accept=".pdf,.docx" class="hidden" />
+              <button id="job-resume-btn" type="button" class="btn btn-outline">Upload Your Resume</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label" for="job-cover-note">Cover Letter (Optional)</label>
+          <textarea id="job-cover-note" class="textarea" rows="3" placeholder="Optional cover letter for the recruiting team..."></textarea>
+        </div>
+
+        <div class="card" style="background:#f8fafc;padding:12px;font-size:12px;">
+          <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:8px;">
+            <input id="job-consent-proc" type="checkbox" required />
+            <span>I consent to my application data being processed for this role (required).</span>
+          </label>
+          <label style="display:flex;gap:8px;align-items:flex-start;">
+            <input id="job-consent-future" type="checkbox" />
+            <span id="job-consent-future-label">Optional: I consent to my profile and resume being considered for future job opportunities at this organization for the next 2 months.</span>
+          </label>
+        </div>
+
+        <div id="apply-alert" class="alert hidden"></div>
+
+        <div style="display:flex;gap:10px;">
+          <button id="job-apply-submit" type="submit" class="btn">Submit Application</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/job-detail.js"></script>
+</body>
+</html>

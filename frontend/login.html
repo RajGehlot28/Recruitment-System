@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Staff Sign In</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <main class="auth-center">
+    <div class="card auth-card stack">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+        <div>
+          <h1 style="margin:0;font-size:20px;">HireFlow Staff Sign In</h1>
+          <p class="muted" style="margin:4px 0 0 0;">For Admin, Recruiter, and Interviewer accounts.</p>
+        </div>
+        <a href="/" class="muted" style="color:var(--primary-color);font-weight:600;">Career Portal</a>
+      </div>
+
+      <div id="staff-login-alert" class="alert hidden"></div>
+
+      <form id="staff-login-form" class="stack">
+        <div>
+          <label class="field-label" for="staff-email">Work Email</label>
+          <input id="staff-email" class="input" type="email" required placeholder="you@company.com" autocomplete="off" />
+        </div>
+        <div>
+          <label class="field-label" for="staff-password">Password</label>
+          <input id="staff-password" class="input" type="password" required autocomplete="off" />
+        </div>
+        <button id="staff-submit" type="submit" class="btn btn-dark">Sign In</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/staff-login.js"></script>
+</body>
+</html>

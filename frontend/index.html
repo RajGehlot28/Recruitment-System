@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Career Portal</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div id="brand-logo" class="brand-badge">HF</div>
+        <div>
+          <h1 id="brand-title">HireFlow Careers</h1>
+          <p id="brand-tagline">Explore open roles and apply with confidence.</p>
+        </div>
+      </div>
+      <nav class="nav">
+        <a href="/portal/dashboard" class="btn btn-outline">Candidate Portal</a>
+        <a href="/portal/login" id="portal-signin-btn" class="btn">Candidate Sign In</a>
+        <a href="/login" class="muted">Staff Login</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container stack">
+    <section class="card">
+      <h2 style="margin: 0 0 4px 0;">Open Positions</h2>
+      <p class="muted" style="margin: 0 0 14px 0;">
+        Select any open position to view its Job Description and apply.
+      </p>
+      <form id="filter-form" class="grid-4">
+        <input id="filter-search" class="input" type="text" placeholder="Search title or skills..." />
+        <input id="filter-dept" class="input" type="text" placeholder="Department (e.g. Engineering)" />
+        <input id="filter-loc" class="input" type="text" placeholder="Location (e.g. Jaipur)" />
+        <button id="filter-clear-btn" type="reset" class="btn btn-outline">Clear Filters</button>
+      </form>
+    </section>
+
+    <div id="portal-alert" class="alert hidden"></div>
+
+    <section id="jobs-empty" class="card hidden" style="text-align: center; padding: 36px;">
+      <p id="jobs-empty-title" style="margin: 0; font-weight: 600;"></p>
+      <p id="jobs-empty-text" class="muted" style="margin: 6px 0 0 0;"></p>
+    </section>
+
+    <section id="jobs-list" class="stack hidden"></section>
+  </main>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/portal-jobs.js"></script>
+</body>
+</html>
