@@ -4,7 +4,13 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 
 from agent_app import usage
 from agent_app.config import AgentSettings, get_agent_settings
-from agent_app.flows import draft_flow, hr_assistant_flow, matching_flow, resume_extraction_flow
+from agent_app.flows import (
+    draft_flow,
+    hiring_flows,
+    hr_assistant_flow,
+    matching_flow,
+    resume_extraction_flow,
+)
 from agent_app.flows.draft_flow import run_draft_flow
 from agent_app.flows.hr_assistant_flow import run_hr_assistant_flow
 from agent_app.flows.jd_flow import run_jd_generation_flow
@@ -121,6 +127,28 @@ def create_agent_app() -> FastAPI:
     ) -> DraftResult:
         return await run_draft_flow(llm, body)
 
+    def task(path: str, run, body_type: type, result_type: type) -> None:
+        async def endpoint(
+            body: body_type,  # type: ignore[valid-type]
+            llm: Annotated[AgentLLMProvider, Depends(get_agent_llm)],
+        ):
+            return await run(llm, body)
+
+        app.post(path, response_model=result_type, dependencies=[Depends(verify_service_token)])(
+            endpoint
+        )
+
+    task("/agent/v1/search/resumes", hiring_flows.search_resumes, hiring_flows.SearchInput,
+         hiring_flows.SearchResult)
+    task("/agent/v1/email/replies", hiring_flows.summarise_replies, hiring_flows.RepliesInput,
+         hiring_flows.RepliesSummary)
+    task("/agent/v1/interview/kit", hiring_flows.interview_kit, hiring_flows.KitInput,
+         hiring_flows.Kit)
+    task("/agent/v1/interview/summary", hiring_flows.summarise_feedback,
+         hiring_flows.SummaryInput, hiring_flows.Summary)
+    task("/agent/v1/research", hiring_flows.research, hiring_flows.ResearchInput,
+         hiring_flows.ResearchResult)
+
     @app.post(
         "/agent/v1/judge",
         response_model=JudgeResult,
@@ -153,6 +181,7 @@ def create_agent_app() -> FastAPI:
                 "extraction": resume_extraction_flow.PROMPT_VERSION,
                 "routing": hr_assistant_flow.PROMPT_VERSION,
                 "draft": draft_flow.PROMPT_VERSION,
+                "hiring": hiring_flows.PROMPT_VERSION,
             },
         )
 

@@ -13,7 +13,7 @@
     requireSession,
     signOut,
   } = window.HireFlowAPI;
-  const { openCompare, openDrafts, evidenceItem } = window.HireFlowHR;
+  const { evidenceItem } = window.HireFlowHR;
 
   const $ = (id) => document.getElementById(id);
   const alertEl = $("hr-alert");
@@ -130,7 +130,6 @@
 
   let applicantList = [];
   let ranking = null;
-  const compared = new Set();
 
   function matchHtml(match) {
     if (!match) return "";
@@ -197,11 +196,10 @@
           <div class="muted">Applied ${escapeHtml(new Date(a.applied_at).toLocaleDateString())}</div>
           ${matchHtml(match)}
           ${!match && ranking && ranking.job_id === selectedId && ranking.candidates.some((m) => m.state === "assessed") && UNRANKED_STATUSES.has(a.status) ? `<div class="muted">Not ranked: this application is closed.</div>` : ""}
-          ${match && match.state === "assessed" ? `<label class="muted"><input type="checkbox" data-compare ${compared.has(a.id) ? "checked" : ""} /> Compare</label>` : ""}
           ${chips ? `<div class="chips">${chips}${more}</div>` : ""}
           ${a.cover_note ? `<details><summary>Cover letter</summary><div class="cover-note">${escapeHtml(a.cover_note)}</div></details>` : ""}
           <div class="applicant-actions">
-            <div class="row">${resume}${report}${linkedin}<button type="button" class="btn btn-outline" data-drafts>Messages</button></div>
+            <div class="row">${resume}${report}${linkedin}</div>
             ${control}
           </div>
         </div>
@@ -241,24 +239,6 @@
       card.querySelector("[data-update]").disabled = false;
     });
     drawRankingBar(matches);
-    drawCompareButton();
-  }
-
-  function comparable() {
-    if (!ranking || ranking.job_id !== selectedId) return [];
-    return ranking.candidates
-      .filter((m) => m.state === "assessed" && compared.has(m.application_id))
-      .map((match) => ({
-        match,
-        name: (applicantList.find((a) => a.id === match.application_id) || {}).candidate_name || "",
-      }));
-  }
-
-  function drawCompareButton() {
-    const count = comparable().length;
-    const button = $("compare-btn");
-    button.classList.toggle("hidden", count < 2);
-    button.textContent = `Compare ${count} candidates`;
   }
 
   function drawRankingBar(matches) {
@@ -308,7 +288,6 @@
       jobDetailEl.classList.add("hidden");
       const summary = jobsList.find((job) => job.id === id);
       tabChosen = false;
-      compared.clear();
       showTab(summary && summary.applications_count ? "applicants" : "description");
       appsList.innerHTML = loaderHtml("Loading applicants...");
       $("applicants-title").textContent = "Applicants";
@@ -502,28 +481,6 @@
     if (!card || !e.target.matches(".status-select")) return;
     card.querySelector("[data-update]").disabled = !e.target.value;
   });
-
-  appsList.addEventListener("change", (e) => {
-    const card = e.target.closest("[data-app-id]");
-    if (!card || !e.target.matches("[data-compare]")) return;
-    if (e.target.checked && compared.size >= 4) {
-      e.target.checked = false;
-      showAlert(alertEl, "Compare up to 4 candidates at a time.", "error");
-      return;
-    }
-    if (e.target.checked) compared.add(card.dataset.appId);
-    else compared.delete(card.dataset.appId);
-    drawCompareButton();
-  });
-
-  appsList.addEventListener("click", (e) => {
-    const button = e.target.closest("[data-drafts]");
-    if (!button) return;
-    const card = button.closest("[data-app-id]");
-    openDrafts(card.dataset.appId, card.dataset.name);
-  });
-
-  $("compare-btn").addEventListener("click", () => openCompare(comparable()));
 
   appsList.addEventListener("click", async (e) => {
     const button = e.target.closest("[data-update]");

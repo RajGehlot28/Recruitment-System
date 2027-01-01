@@ -14,6 +14,25 @@ os.environ.setdefault("LLM_PROVIDER", "mock")
 os.environ.setdefault("STORAGE_BACKEND", "local")
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-at-least-32-characters-long")
 
+# Tests must never reach a developer's real database or outside services. These are set
+# outright (not as defaults) because they take priority over anything in .env.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
+for _name in (
+    "SMTP_HOST",
+    "SMTP_USER",
+    "SMTP_PASSWORD",
+    "IMAP_HOST",
+    "EMAIL_FROM",
+    "GOOGLE_SERVICE_ACCOUNT_FILE",
+    "GOOGLE_CALENDAR_ID",
+    "GOOGLE_SHEET_ID",
+    "ZOOM_ACCOUNT_ID",
+    "ZOOM_CLIENT_ID",
+    "ZOOM_CLIENT_SECRET",
+    "GEMINI_API_KEY",
+):
+    os.environ[_name] = ""
+
 from app.api.deps import (  # noqa: E402
     get_agent_client,
     get_background_session_factory,

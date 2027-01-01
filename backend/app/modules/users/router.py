@@ -11,7 +11,6 @@ from app.db.session import get_db_session
 from app.modules.users.schemas import (
     CreateInternalUserRequest,
     InternalUserResponse,
-    InterviewerWorkspaceResponse,
     UpdateInternalUserRequest,
 )
 from app.modules.users.service import UserManagementService
@@ -63,16 +62,3 @@ async def update_internal_user(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-
-
-@router.get("/api/v1/interviewer/interviews", response_model=InterviewerWorkspaceResponse)
-async def get_interviewer_upcoming_interviews(
-    interviewer: Annotated[UserContext, Depends(require_roles(Role.INTERVIEWER))],
-) -> InterviewerWorkspaceResponse:
-    return InterviewerWorkspaceResponse(
-        upcoming_count=0,
-        past_count=0,
-        upcoming_interviews=[],
-        past_interviews=[],
-        note="Interview scheduling, candidate resume links, and Zoom links arrive in Version 3.",
-    )

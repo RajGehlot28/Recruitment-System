@@ -20,8 +20,15 @@ from app.modules.assistant.router import router as assistant_router
 from app.modules.auth.router import router as auth_router
 from app.modules.communications.router import router as communications_router
 from app.modules.evaluation.router import router as evaluation_router
+from app.modules.hiring.router import router as hiring_router
+from app.modules.integrations.email import build_email_sender
+from app.modules.interviews.router import router as interviews_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.matching.router import router as matching_router
+from app.modules.messaging.service import retry_failed
+from app.modules.messaging.unsubscribe import unsubscribe_links
+from app.modules.offers.router import router as offers_router
+from app.modules.offers.service import expire_offers
 from app.modules.organizations.router import router as organizations_router
 from app.modules.reports.router import router as reports_router
 from app.modules.talent.router import router as talent_router
@@ -29,6 +36,21 @@ from app.modules.talent.service import erase_inactive_candidates
 from app.modules.users.router import router as users_router
 
 logger = logging.getLogger("hireflow.api")
+
+
+async def maintenance(settings) -> None:
+    """Every 15 minutes: retry failed emails and close offers that ran out."""
+    while True:
+        try:
+            factory = get_session_factory()
+            await retry_failed(
+                factory, build_email_sender(settings), unsubscribe_links(settings)
+            )
+            if await expire_offers(factory):
+                clear_data_caches()
+        except Exception:
+            logger.exception("Scheduled maintenance failed")
+        await asyncio.sleep(15 * 60)
 
 
 async def erase_inactive_daily(settings) -> None:
@@ -68,6 +90,7 @@ async def lifespan(app: FastAPI):
         background = [
             asyncio.create_task(keep_pool_warm()),
             asyncio.create_task(erase_inactive_daily(settings)),
+            asyncio.create_task(maintenance(settings)),
         ]
     yield
     for task in background:
@@ -139,6 +162,9 @@ def create_app() -> FastAPI:
     app.include_router(talent_router)
     app.include_router(communications_router)
     app.include_router(evaluation_router)
+    app.include_router(interviews_router)
+    app.include_router(offers_router)
+    app.include_router(hiring_router)
     return app
 
 

@@ -29,23 +29,3 @@ class InternalUserResponse(BaseModel):
     is_active: bool
     roles: list[str]
     created_at: datetime
-
-
-class InterviewerInterviewItem(BaseModel):
-    id: UUID
-    campaign_title: str
-    scheduled_at: datetime
-    candidate_name: str
-    candidate_email: EmailStr
-    resume_filename: str | None = None
-    resume_download_url: str | None = None
-    zoom_link: str | None = None
-    status: str
-
-
-class InterviewerWorkspaceResponse(BaseModel):
-    upcoming_count: int
-    past_count: int
-    upcoming_interviews: list[InterviewerInterviewItem]
-    past_interviews: list[InterviewerInterviewItem]
-    note: str

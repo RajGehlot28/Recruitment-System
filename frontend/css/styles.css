@@ -825,17 +825,6 @@ article.applicant:hover {
   color: var(--danger-text);
 }
 
-.modal.modal-wide {
-  width: min(860px, 94vw);
-  max-width: 94vw;
-  max-height: 90vh;
-  overflow-y: auto;
-}
-
-.table-scroll {
-  overflow-x: auto;
-}
-
 .data-table td,
 .data-table th {
   vertical-align: top;

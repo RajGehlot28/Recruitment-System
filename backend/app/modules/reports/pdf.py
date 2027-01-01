@@ -135,3 +135,27 @@ def shortlist_report(
     for section in sections:
         story += [Spacer(1, 10), *_candidate_story(section)]
     return _build(f"Shortlist report - {job}", story)
+
+
+def final_report(
+    organization: str,
+    job: str,
+    generated: str,
+    section: CandidateSection,
+    rounds: list[tuple[str, str]],
+    outcome: list[tuple[str, str]],
+) -> bytes:
+    story = _heading("Final Hiring Report", organization, job, generated)
+    story += _candidate_story(section)
+    story.append(_text("Interviews", "Heading3"))
+    if rounds:
+        story.append(
+            _table([[_text(k), _text(v)] for k, v in rounds], [30, 144], header=False)
+        )
+    else:
+        story.append(_text("No interviews recorded."))
+    story += [
+        _text("Outcome", "Heading3"),
+        _table([[_text(k), _text(v)] for k, v in outcome], [30, 144], header=False),
+    ]
+    return _build(f"Final hiring report - {job}", story)

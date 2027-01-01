@@ -48,6 +48,8 @@ const ROUTE_ALIASES = {
   "/hr": "hr.html",
   "/eval": "eval.html",
   "/talent": "talent.html",
+  "/insights": "insights.html",
+  "/unsubscribe": "unsubscribe.html",
   "/chatbot": "chatbot.html",
   "/interviewer": "interviewer.html",
   "/portal/login": "portal/login.html",
