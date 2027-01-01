@@ -13,20 +13,27 @@ from app.modules.applications.status import label
 from app.modules.assistant.applicants import (
     Reply,
     describe_applicants,
-    is_applicant_question,
     is_cancellation,
     is_confirmation,
-    is_ranking_request,
-    is_report_request,
-    match_applicants,
-    propose_status_change,
-    requested_status,
+    is_list_request,
+    named_applicants,
+    referred_applicants,
 )
 from app.modules.assistant.intents import (
+    CANNOT_SEND,
+    DID_NOT_DO_THAT,
     allows_publish,
     allows_status,
+    asks_for_link,
     asks_to_pause,
+    asks_to_send,
+    claims_an_action,
     demands_publish,
+    is_draft_request,
+    is_question,
+    says_not_to,
+    skips_review,
+    without_job_link,
 )
 from app.modules.assistant.schemas import (
     AssistantMessageResponse,
@@ -34,6 +41,8 @@ from app.modules.assistant.schemas import (
     ConversationCreateRequest,
     ConversationResponse,
 )
+from app.modules.assistant.tools import CHANGES_DATA, TOOLS, ToolContext, run_tools
+from app.modules.assistant.workspace import load_workspace
 from app.modules.jobs.schemas import (
     JobCreateRequest,
     JobUpdateRequest,
@@ -159,13 +168,13 @@ class AssistantService:
             return current or max(named, key=lambda j: len(j.title)), jobs
         return next((j for j in jobs if j.id == conv.job_id), None), jobs
 
-    async def _applicant_reply(
+    async def _quick_reply(
         self,
         conv: AssistantConversation,
         message: str,
         prior_msgs: list[AssistantMessage],
     ) -> Reply | None:
-        """Handle applicant requests here; None means the model should answer."""
+        """Confirm, cancel and plain lists need no model; None means ask it."""
         last = next((m for m in reversed(prior_msgs) if m.role == "assistant"), None)
         pending = last.metadata_json.get("pending_status") if last else None
         service = RecruiterApplicationService(self._session, self._actor)
@@ -173,36 +182,22 @@ class AssistantService:
         if pending and is_cancellation(message):
             return Reply("Cancelled. No status was changed.")
         if pending and is_confirmation(message):
-            try:
-                await service.update_status(
-                    UUID(pending["application_id"]), pending["to"], expected=pending["from"]
-                )
-            except (LookupError, ValueError) as exc:
-                return Reply(str(exc))
-            return Reply(f"Done. **{pending['name']}** is now **{label(pending['to'])}**.")
+            results = []
+            # Older messages stored a single change rather than a list.
+            for change in pending if isinstance(pending, list) else [pending]:
+                try:
+                    await service.update_status(
+                        UUID(change["application_id"]), change["to"], expected=change["from"]
+                    )
+                except (LookupError, ValueError) as exc:
+                    results.append(f"**{change['name']}** was not changed: {exc}")
+                    continue
+                results.append(f"Done. **{change['name']}** is now **{label(change['to'])}**.")
+            return Reply("\n".join(results))
 
-        status = requested_status(message)
-        wants_report = is_report_request(message)
-        ranking = is_ranking_request(message)
-        question = is_applicant_question(message)
-        if not (status or wants_report or ranking or question):
+        if not is_list_request(message):
             return None
-
         job, jobs = await self._job_for_message(conv, message)
-        applicants = await service.list_job_applications(job.id) if job else []
-
-        if status:
-            matches = match_applicants(message, applicants)
-            if matches:
-                return propose_status_change(matches, status)
-            if not (ranking or question or wants_report):
-                return None
-        if wants_report:
-            return Reply(
-                "Candidate reports are not available yet. They are planned for Version 2, "
-                "and the final hiring report for Version 3. Applicant details and resumes "
-                "are on the HR jobs page."
-            )
         if job is None:
             if not jobs:
                 return Reply("There are no jobs yet, so there are no applications.")
@@ -210,14 +205,22 @@ class AssistantService:
                 f"- {j.title} ({label(j.status)}): {j.applications_count}" for j in jobs[:20]
             )
             return Reply(f"Applications per job:\n\n{rows}\n\nName a job to see its applicants.")
+        return Reply(describe_applicants(job.title, await service.list_job_applications(job.id)))
 
-        text = describe_applicants(job.title, applicants)
-        if ranking and applicants:
-            text = (
-                "I can't rank applicants yet. Matching with evidence from each resume is "
-                f"planned for Version 2, so here is everyone who applied.\n\n{text}"
-            )
-        return Reply(text)
+    async def _name_recipients(
+        self, job_id: UUID, message: str, prior_msgs: list[AssistantMessage]
+    ) -> str:
+        """Spell out who "them" is, so a draft is never addressed to someone else."""
+        applicants = await RecruiterApplicationService(
+            self._session, self._actor
+        ).list_job_applications(job_id)
+        if named_applicants(message, applicants):
+            return message
+        people = referred_applicants(message, applicants, [m.content for m in prior_msgs])
+        if not people:
+            return message
+        names = ", ".join(a.candidate_name for a in people)
+        return f"{message}\n(The people meant are exactly: {names}. Write for no one else.)"
 
     async def _finish_applicant_turn(
         self,
@@ -229,6 +232,8 @@ class AssistantService:
         metadata: dict = {"applicant_data": True}
         if reply.pending_status:
             metadata["pending_status"] = reply.pending_status
+        if reply.download:
+            metadata["download"] = reply.download
         assistant_msg = AssistantMessage(
             conversation_id=conv.id,
             role="assistant",
@@ -283,7 +288,7 @@ class AssistantService:
         self._msg_repo.add_scoped(user_msg)
         await self._session.flush()
 
-        reply = await self._applicant_reply(conv, message_text.strip(), prior_msgs)
+        reply = await self._quick_reply(conv, message_text.strip(), prior_msgs)
         if reply is not None:
             return await self._finish_applicant_turn(conv, user_msg, reply, not prior_msgs)
 
@@ -318,25 +323,48 @@ class AssistantService:
             limit=3,
         )
 
+        focus_job, jobs = await self._job_for_message(conv, message_text)
+        workspace = await load_workspace(
+            self._session, self._actor.tenant_scope, focus_job.id if focus_job else None
+        )
+        # A question or a request for wording is answered and changes nothing.
+        answering = is_question(message_text) or is_draft_request(message_text)
+
+        agent_message = message_text.strip()
+        if focus_job and is_draft_request(message_text):
+            agent_message = await self._name_recipients(focus_job.id, agent_message, prior_msgs)
+
         # Delegate LangGraph reasoning to dedicated Agent Backend
         agent_result = await self._agent.run_assistant_turn(
             actor=self._actor,
             conversation_id=conv.id,
             langgraph_thread_id=conv.langgraph_thread_id,
-            user_message=message_text.strip(),
-            # Applicant lists stay out of the model's history.
-            history=[
-                {
-                    "role": m.role,
-                    "content": "[Applicant information was shown here]"
-                    if m.metadata_json.get("applicant_data")
-                    else m.content,
-                }
-                for m in prior_msgs
-            ],
+            user_message=agent_message,
+            history=[{"role": m.role, "content": m.content} for m in prior_msgs],
             job_context=job_context,
             retrieved_jobs=retrieved,
+            workspace=workspace,
+            tools=TOOLS,
         )
+
+        # The model chooses functions; they run here, under the same rules as the pages.
+        calls = agent_result.tool_calls
+        if is_question(message_text) or says_not_to(message_text):
+            calls = [c for c in calls if c.get("name") not in CHANGES_DATA]
+        outcome = await run_tools(
+            ToolContext(
+                session=self._session,
+                actor=self._actor,
+                agent=self._agent,
+                message=message_text.strip(),
+                earlier=[m.content for m in prior_msgs],
+                jobs=jobs,
+                job=focus_job,
+            ),
+            calls,
+        )
+        # A turn about candidates never also creates or edits a job.
+        answering = answering or outcome is not None
 
         if len(prior_msgs) == 0 and agent_result.suggested_thread_title:
             conv.title = agent_result.suggested_thread_title.strip()[:200]
@@ -349,7 +377,8 @@ class AssistantService:
             else ""
         )
         should_create_separate_job = (
-            agent_result.should_create_job
+            not answering
+            and agent_result.should_create_job
             and agent_result.proposed_job is not None
             and (
                 conv.job_id is None
@@ -394,7 +423,8 @@ class AssistantService:
 
         requirements_updated = False
         if (
-            conv.job_id is not None
+            not answering
+            and conv.job_id is not None
             and agent_result.should_update_requirements
             and agent_result.proposed_requirements is not None
         ):
@@ -426,8 +456,11 @@ class AssistantService:
 
         jd_drafted = False
         reply_text = agent_result.assistant_reply
+        if claims_an_action(reply_text, answering=answering):
+            reply_text = DID_NOT_DO_THAT
         if (
-            conv.job_id is not None
+            not answering
+            and conv.job_id is not None
             and agent_result.should_generate_jd
             and agent_result.proposed_jd_markdown
         ):
@@ -454,7 +487,12 @@ class AssistantService:
             new_status = None
 
         # Outcomes of actions are reported from what was done, not from the model's text.
-        if conv.job_id is not None and wants_publish:
+        if wants_publish and skips_review(message_text):
+            reply_text = (
+                "Not published. A job goes live only after you have reviewed its "
+                "description. Read the draft, then reply 'Approve and publish'."
+            )
+        elif conv.job_id is not None and wants_publish:
             # Human approval needs a draft the recruiter has already seen, so a
             # description written in this same turn is never published.
             if had_existing_jd and not jd_drafted:
@@ -491,19 +529,53 @@ class AssistantService:
             if current_status == "published":
                 base_url = self._settings.public_portal_base_url.rstrip("/")
                 job_url = f"{base_url}/job?id={conv.job_id}"
-                if job_url not in reply_text:
-                    reply_text = f"{reply_text}\n\nJob Link: {job_url}"
+                # Shown when the job goes live or when asked for, not under every reply.
+                if published or status_before != "published" or asks_for_link(message_text):
+                    if job_url not in reply_text:
+                        reply_text = f"{reply_text}\n\nJob Link: {job_url}"
+                else:
+                    reply_text = without_job_link(reply_text, job_url) or "Done."
+
+        sending = asks_to_send(message_text) and not is_draft_request(message_text)
+        extra: dict = {}
+        if outcome is not None:
+            # What was done is reported by the function, not by the model; drafts are kept.
+            wording = is_draft_request(message_text)
+            reply_text = f"{reply_text}\n\n{outcome.text}" if wording else outcome.text
+            if sending:
+                reply_text += (
+                    "\n\nNo email was sent: sending arrives in Version 3. Say *draft the "
+                    "emails* and I will write them."
+                )
+            if outcome.pending_status:
+                extra["pending_status"] = outcome.pending_status
+            if outcome.download:
+                extra["download"] = outcome.download
+        elif sending:
+            reply_text = CANNOT_SEND
+
+        # A question in between must not lose a change that is waiting for Confirm.
+        last = next((m for m in reversed(prior_msgs) if m.role == "assistant"), None)
+        if outcome is None and is_question(message_text) and last:
+            waiting = last.metadata_json.get("pending_status")
+            if waiting:
+                extra["pending_status"] = waiting
 
         assistant_msg = AssistantMessage(
             conversation_id=conv.id,
             role="assistant",
             content=reply_text,
             metadata_json={
+                **extra,
                 "retrieved_jobs": retrieved,
                 "requirements_updated": requirements_updated,
                 "jd_drafted": jd_drafted,
                 "published": published,
                 "job_created": job_created,
+                # Marks the reply for removal if a named candidate's data is erased.
+                "applicant_data": outcome is not None or any(
+                    a["name"].lower() in reply_text.lower() for a in workspace["applicants"]
+                ),
             },
         )
         self._msg_repo.add_scoped(assistant_msg)

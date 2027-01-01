@@ -20,6 +20,7 @@ class AgentSettings(BaseSettings):
     llm_provider: Literal["gemini", "mock"] = "gemini"
     gemini_api_key: str = ""
     gemini_chat_model: str = "gemini-3.5-flash-lite"
+    eval_judge_model: str = ""  # empty: the chat model grades itself
 
 
 @lru_cache

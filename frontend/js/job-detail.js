@@ -50,10 +50,9 @@
   }
 
   async function loadCandidateDetails() {
-    const [profile, docs, consents] = await Promise.all([
+    const [profile, docs] = await Promise.all([
       get("/api/v1/candidate/profile"),
       get("/api/v1/candidate/resumes", { freshMs: 0 }),
-      get("/api/v1/candidate/consents", { freshMs: 0 }),
     ]);
     lastResume = docs[0] || null;
     renderResume();
@@ -67,9 +66,6 @@
     fill("apply-phone", profile.phone);
     fill("apply-location", profile.location);
     fill("apply-linkedin", profile.linkedin_url);
-    // Keep an earlier choice, so applying again does not silently withdraw it.
-    const future = consents.find((c) => c.purpose === "future_recruitment");
-    $("job-consent-future").checked = Boolean(future && future.active);
   }
 
   async function openApplyForm() {
@@ -131,9 +127,6 @@
       "/api/v1/public/branding",
       (branding) => {
         applyBranding(branding);
-        if (branding.consent_future_recruitment_text) {
-          $("job-consent-future-label").textContent = branding.consent_future_recruitment_text;
-        }
       },
       { freshMs: 300000 }
     ).catch(() => {});
@@ -231,7 +224,6 @@
             linkedin_url: value("apply-linkedin") || null,
             cover_note: value("job-cover-note") || null,
             consent_application_processing: true,
-            consent_future_recruitment: $("job-consent-future").checked,
           }),
         });
         markAsApplied();

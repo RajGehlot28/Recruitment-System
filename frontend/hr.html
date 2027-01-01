@@ -19,7 +19,7 @@
       </div>
       <nav class="nav">
         <a href="/chatbot" class="btn">Talk to the Chatbot</a>
-        <a id="admin-link" href="/admin" class="hidden" style="color:var(--primary-color);font-weight:600;">Admin Overview</a>
+        <a href="/talent" style="color:var(--primary-color);font-weight:600;">Candidates</a>
         <a href="/" class="muted">Public Career Portal</a>
         <button id="hr-logout" type="button" class="btn btn-outline">Sign Out</button>
       </nav>
@@ -79,6 +79,12 @@
             <button type="button" class="tab" role="tab" data-tab="description">Job Description</button>
           </div>
           <div id="panel-applicants" class="stack">
+            <div id="ranking-bar" class="ranking-bar hidden">
+              <p id="ranking-note" class="muted" style="margin:0;"></p>
+              <div class="row">
+                <button id="compare-btn" type="button" class="btn btn-outline hidden">Compare</button>
+              </div>
+            </div>
             <div id="applicants-list" class="stack"></div>
           </div>
           <div id="panel-description" class="stack hidden">
@@ -93,6 +99,7 @@
 
   <script src="/config.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/hr-tools.js"></script>
   <script src="/js/hr.js"></script>
 </body>
 </html>

@@ -10,22 +10,26 @@
   <div id="auth-gate" class="auth-center">
     <p class="muted">Verifying admin session...</p>
   </div>
-  <div id="protected-shell" class="hidden">
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div>
-        <h1 style="margin:0;font-size:18px;">Admin Overview</h1>
-        <p id="admin-email" class="muted" style="margin:0;">Loading...</p>
+  <div id="protected-shell" class="admin-layout hidden">
+    <aside class="side-nav">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">HF</div>
+        <strong>HireFlow</strong>
       </div>
-      <nav class="nav">
-        <a href="/hr" style="color:var(--primary-color);font-weight:600;">HR Workspace</a>
-        <a href="/" class="muted">Career Portal</a>
-        <button id="admin-logout" type="button" class="btn btn-outline">Sign Out</button>
+      <nav class="side-links" aria-label="Admin">
+        <a href="/admin" aria-current="page">Admin Overview</a>
+        <a href="/eval">Golden Dataset Eval</a>
       </nav>
-    </div>
-  </header>
+      <div class="side-footer">
+        <div>
+          <div id="admin-email" class="muted"></div>
+        </div>
+        <button id="admin-logout" type="button" class="btn btn-outline">Sign Out</button>
+      </div>
+    </aside>
 
-  <main class="container stack">
+  <main class="admin-main">
+    <h1 class="page-title">Admin Overview</h1>
     <div id="admin-alert" class="alert hidden"></div>
 
     <section id="admin-stats" class="grid-4"></section>
@@ -44,30 +48,14 @@
           </div>
           <button id="create-user-btn" type="submit" class="btn btn-dark">Create Account</button>
         </form>
-
-        <h3 style="margin:8px 0 0 0;font-size:14px;">Internal Users</h3>
-        <div id="users-list" class="stack"></div>
       </section>
 
-      <div class="stack">
-        <section class="card stack">
-          <h2 style="margin:0;font-size:16px;">Organization Portal Branding (Fixed)</h2>
-          <div style="display:flex;justify-content:space-between;font-size:13px;border-bottom:1px solid var(--border);padding-bottom:8px;">
-            <span class="muted">Company Name</span>
-            <strong id="fixed-company-name">HireFlow</strong>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;">
-            <span class="muted">Primary Brand Color</span>
-            <span id="fixed-brand-color" class="pill pill-teal">#0F766E</span>
-          </div>
-        </section>
-
-        <section class="card stack">
-          <h2 style="margin:0;font-size:16px;">Recent Applications</h2>
-          <div id="recent-apps" class="stack"></div>
-        </section>
-      </div>
+      <section class="card stack">
+        <h2 style="margin:0;font-size:16px;">Internal Users</h2>
+        <div id="users-list" class="stack"></div>
+      </section>
     </div>
+
   </main>
   </div>
 

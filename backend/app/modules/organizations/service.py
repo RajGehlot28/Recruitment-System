@@ -1,4 +1,3 @@
-import json
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,14 +6,13 @@ from app.core.interfaces import CacheProvider
 from app.core.tenancy import Role, TenantScope
 from app.db.models import (
     Application,
-    Candidate,
     Job,
     Organization,
     OrganizationSettings,
     User,
     UserRole,
 )
-from app.modules.applications.consent import FUTURE_CONSENT_TEXT
+from app.modules.applications.status import SHORTLIST_STATUSES
 from app.modules.organizations.schemas import (
     AdminOverviewResponse,
     OrganizationSettingsResponse,
@@ -57,7 +55,6 @@ class OrganizationService:
         ).scalar_one_or_none()
 
         branding = (settings_row.branding if settings_row else {}) or {}
-        templates = (settings_row.templates if settings_row else {}) or {}
 
         result = PublicBrandingResponse(
             organization_name=org.name,
@@ -68,10 +65,6 @@ class OrganizationService:
             primary_color=branding.get("primary_color", "#0F766E"),
             accent_color=branding.get("accent_color", "#0284C7"),
             logo_text=branding.get("logo_text", org.name[:2].upper()),
-            consent_future_recruitment_text=templates.get(
-                "consent_future_recruitment_text",
-                FUTURE_CONSENT_TEXT,
-            ),
         )
         if self._cache is not None:
             await self._cache.set(
@@ -144,7 +137,7 @@ class OrganizationService:
             await self._session.execute(
                 select(
                     func.count(Application.id),
-                    func.count(case((Application.status == "shortlisted", 1))),
+                    func.count(case((Application.status.in_(SHORTLIST_STATUSES), 1))),
                     func.count(case((Application.status == "hired", 1))),
                 ).where(Application.organization_id == org_id)
             )
@@ -180,17 +173,6 @@ class OrganizationService:
             )
         ).scalars().all()
 
-        recent_apps_rows = (
-            await self._session.execute(
-                select(Application, Candidate.full_name, Job.title)
-                .join(Candidate, Candidate.id == Application.candidate_id)
-                .join(Job, Job.id == Application.job_id)
-                .where(Application.organization_id == org_id)
-                .order_by(Application.applied_at.desc())
-                .limit(5)
-            )
-        ).all()
-
         return AdminOverviewResponse(
             total_jobs=total_jobs,
             published_jobs=published_jobs,
@@ -210,15 +192,5 @@ class OrganizationService:
                     "status": c.status,
                 }
                 for c in recent_jobs_rows
-            ],
-            recent_applications=[
-                {
-                    "id": str(app.id),
-                    "candidate_name": cand_name,
-                    "job_title": job_title,
-                    "status": app.status,
-                    "applied_at": json.loads(json.dumps(app.applied_at, default=str)),
-                }
-                for app, cand_name, job_title in recent_apps_rows
             ],
         )
