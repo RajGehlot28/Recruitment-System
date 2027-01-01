@@ -2,12 +2,13 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 
-from agent_app import usage
+from agent_app import observability, usage
 from agent_app.config import AgentSettings, get_agent_settings
 from agent_app.flows import (
     draft_flow,
     hiring_flows,
     hr_assistant_flow,
+    live_judge_flow,
     matching_flow,
     resume_extraction_flow,
 )
@@ -58,6 +59,13 @@ def create_agent_app() -> FastAPI:
         version="0.1.0",
         description="Dedicated LangGraph & Gemini orchestration service for HireFlow",
     )
+
+    observability.configure(get_agent_settings())
+
+    @app.middleware("http")
+    async def continue_trace(request, call_next):
+        with observability.continued_from(dict(request.headers)):
+            return await call_next(request)
 
     @app.middleware("http")
     async def report_token_usage(request, call_next):
@@ -165,6 +173,20 @@ def create_agent_app() -> FastAPI:
         # Judges sometimes answer 0.8 or 0.3: use the nearest allowed score.
         score = 1.0 if graded.judge_score >= 0.75 else 0.5 if graded.judge_score >= 0.25 else 0.0
         return JudgeResult(score=score, reason=graded.reason[:400], model=llm.model_name)
+
+    @app.post(
+        "/agent/v1/judge/live",
+        response_model=live_judge_flow.LiveJudgement,
+        dependencies=[Depends(verify_service_token)],
+    )
+    async def judge_live(
+        body: live_judge_flow.LiveJudgeInput,
+        llm: Annotated[AgentLLMProvider, Depends(get_agent_llm)],
+        settings: Annotated[AgentSettings, Depends(get_agent_settings)],
+    ) -> live_judge_flow.LiveJudgement:
+        if settings.llm_provider == "gemini" and settings.eval_judge_model:
+            llm = GeminiAgentLLMProvider(settings.gemini_api_key, settings.eval_judge_model)
+        return await live_judge_flow.run_live_judge(llm, body)
 
     @app.post(
         "/agent/v1/versions",

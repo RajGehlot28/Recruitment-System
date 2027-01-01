@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Audit Log</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="auth-gate" class="auth-center">
+    <p class="muted">Verifying admin session...</p>
+  </div>
+  <div id="protected-shell" class="admin-layout hidden">
+    <aside class="side-nav">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">HF</div>
+        <strong>HireFlow</strong>
+      </div>
+      <nav class="side-links" aria-label="Admin">
+        <a href="/admin">Admin Overview</a>
+        <a href="/audit" aria-current="page">Audit Log</a>
+        <a href="/eval">Golden Dataset Eval</a>
+      </nav>
+      <div class="side-footer">
+        <div><div id="admin-email" class="muted"></div></div>
+        <button id="admin-logout" type="button" class="btn btn-outline">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="admin-main">
+      <h1 class="page-title">Audit Log</h1>
+      <p class="muted">Who did what, and when. Entries cannot be edited or deleted from the app.</p>
+      <div id="page-alert" class="alert hidden"></div>
+
+      <form id="filters" class="card row filters">
+        <label>Area <select id="f-area" class="select"><option value="">All</option></select></label>
+        <label>Done by
+          <select id="f-actor" class="select">
+            <option value="">Anyone</option>
+            <option value="internal">Staff</option>
+            <option value="candidate">Candidate</option>
+            <option value="system">System</option>
+            <option value="anonymous">Not signed in</option>
+          </select>
+        </label>
+        <label>From <input id="f-from" class="input" type="date" /></label>
+        <label>To <input id="f-to" class="input" type="date" /></label>
+        <button id="export-btn" type="button" class="btn btn-outline">Download CSV</button>
+      </form>
+
+      <section class="card table-scroll">
+        <table class="data-table">
+          <thead>
+            <tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Details</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </section>
+
+      <div class="row">
+        <button id="prev-btn" type="button" class="btn btn-outline">Newer</button>
+        <span id="page-label" class="muted" aria-live="polite"></span>
+        <button id="next-btn" type="button" class="btn btn-outline">Older</button>
+      </div>
+    </main>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/audit.js"></script>
+</body>
+</html>

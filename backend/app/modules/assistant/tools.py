@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import tracing
 from app.core.agent_client import AgentClient
 from app.core.config import Settings
 from app.core.tenancy import UserContext
@@ -245,7 +246,11 @@ async def run_tools(ctx: ToolContext, calls: list[dict]) -> Reply | None:
     """Run the chosen functions and join their replies; None if there was nothing to run."""
     replies: list[Reply] = []
     for call in calls[:5]:
-        reply = await _run_one(ctx, call)
+        arguments = {key: value for key, value in call.items() if key != "name"}
+        with tracing.tool(str(call.get("name")), arguments) as span:
+            reply = await _run_one(ctx, call)
+            if reply is not None:
+                tracing.content(span, "langfuse.observation.output", reply.text)
         if reply is not None:
             replies.append(reply)
     return join_replies(replies)

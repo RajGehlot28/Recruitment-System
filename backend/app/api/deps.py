@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from functools import lru_cache
+from time import monotonic
 from typing import Annotated
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from app.core.security import Argon2PasswordHasher, decode_jwt_token
 from app.core.tenancy import INTERNAL_ROLES, Role, TenantScope, UserContext
 from app.db.models import CandidateAccount, Organization, User
 from app.db.session import get_db_session, get_session_factory
+from app.modules.security.events import ACCESS_DENIED, SecurityRecorder
 
 
 @lru_cache
@@ -43,6 +45,35 @@ def get_cache_provider(settings: Annotated[Settings, Depends(get_settings)]) -> 
 
 def get_background_session_factory() -> async_sessionmaker[AsyncSession]:
     return get_session_factory()
+
+
+def get_security_recorder(
+    factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_background_session_factory)],
+) -> SecurityRecorder:
+    return SecurityRecorder(factory)
+
+
+# One entry a minute per account and page, so a retrying browser cannot fill the log.
+_recent_denials: dict[tuple[UUID, str], float] = {}
+
+
+async def _record_denial(recorder: SecurityRecorder, user: UserContext, request: Request) -> None:
+    key = (user.user_id, request.url.path)
+    now = monotonic()
+    if now - _recent_denials.get(key, -60.0) < 60:
+        return
+    if len(_recent_denials) > 1000:
+        _recent_denials.clear()
+    _recent_denials[key] = now
+    await recorder.record(
+        user.organization_id,
+        ACCESS_DENIED,
+        actor_type=user.account_type,
+        actor_id=user.user_id,
+        resource_type="endpoint",
+        resource_id=request.url.path,
+        metadata={"method": request.method, "path": request.url.path},
+    )
 
 
 async def get_public_tenant_scope(
@@ -211,9 +242,12 @@ def require_roles(*allowed_roles: Role):
     allowed = frozenset(allowed_roles)
 
     async def _dependency(
+        request: Request,
         user: Annotated[UserContext, Depends(get_current_user_context)],
+        recorder: Annotated[SecurityRecorder, Depends(get_security_recorder)],
     ) -> UserContext:
         if user.account_type != "internal" or not user.roles.intersection(allowed):
+            await _record_denial(recorder, user, request)
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Insufficient permissions",

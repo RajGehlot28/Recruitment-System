@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from uuid import UUID
 
+from app.core import tracing
 from app.core.tenancy import UserContext
 from app.modules.applications.service import RecruiterApplicationService
 from app.modules.applications.status import label
@@ -94,8 +95,10 @@ async def execute(session, actor: UserContext, settings, actions: list[dict]) ->
         run = _EXECUTORS.get(action.get("type", "status"))
         if run is None:
             continue
-        try:
-            results.append(await run(session, actor, settings, action))
-        except (LookupError, ValueError) as exc:
-            results.append(f"**{action.get('name')}** was not changed: {exc}")
+        with tracing.tool(f"confirmed_{action.get('type', 'status')}", action) as span:
+            try:
+                results.append(await run(session, actor, settings, action))
+            except (LookupError, ValueError) as exc:
+                results.append(f"**{action.get('name')}** was not changed: {exc}")
+            tracing.content(span, "langfuse.observation.output", results[-1])
     return "\n".join(results)
