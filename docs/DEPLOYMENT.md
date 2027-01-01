@@ -25,6 +25,22 @@ its own role, so no AWS keys are stored on it.
 3. Put `site_name = "your-name.duckdns.org"` in `deploy/aws/terraform.tfvars`, run `apply` again.
 4. `deploy.py settings`, then `deploy.py release`.
 
+## Public demo
+
+The sign-in pages have a **Try as** button for each portal (recruiter, admin, interviewer and
+candidate) beside the password form, for people who want to try HireFlow. Those visitors are
+served by a second copy of the application with its own database and a made-up company, on the
+same address: the proxy recognises them by their demo cookie. A password sign-in always reaches
+the real application.
+
+- Nothing can be changed, sent or looked up online. Visitors can read and ask the chatbot.
+- It holds no real data and no email, calendar, sheet, meeting, storage or tracing credentials,
+  and its database user cannot connect to the real database.
+- Chat and ranking are limited to 20 an hour per visitor and 60 a day in total, because they use
+  the same Gemini key as the real application (`DEMO_MESSAGES_PER_HOUR`, `DEMO_MESSAGES_PER_DAY`).
+- It is rebuilt from nothing at every release and at 03:30 India time.
+- It shares the server with the real application, so heavy use can slow both.
+
 ## Monthly cost
 
 | Item | About |

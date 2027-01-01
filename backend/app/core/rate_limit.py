@@ -26,22 +26,25 @@ _SENSITIVE = (
 
 
 class SlidingWindow:
-    def __init__(self, clock: Callable[[], float] = monotonic) -> None:
+    def __init__(
+        self, clock: Callable[[], float] = monotonic, window: float = _WINDOW
+    ) -> None:
         self._clock = clock
+        self._window = window
         self._hits: dict[str, deque[float]] = {}
 
     def retry_after(self, key: str, limit: int) -> int:
         """Counts this request. Returns 0 if allowed, else the seconds to wait."""
         now = self._clock()
         if len(self._hits) >= _MAX_KEYS:
-            self._hits = {k: v for k, v in self._hits.items() if v and v[-1] > now - _WINDOW}
+            self._hits = {k: v for k, v in self._hits.items() if v and v[-1] > now - self._window}
             if len(self._hits) >= _MAX_KEYS:
                 self._hits.clear()
         hits = self._hits.setdefault(key, deque())
-        while hits and hits[0] <= now - _WINDOW:
+        while hits and hits[0] <= now - self._window:
             hits.popleft()
         if len(hits) >= limit:
-            return max(1, math.ceil(hits[0] + _WINDOW - now))
+            return max(1, math.ceil(hits[0] + self._window - now))
         hits.append(now)
         return 0
 

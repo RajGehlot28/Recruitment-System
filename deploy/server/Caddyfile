@@ -1,4 +1,5 @@
-# HTTPS with a certificate Caddy obtains and renews itself. It replaces any X-Forwarded-For
+# One address for two separate applications: the real one, and the read-only demo for
+# visitors who chose "Try as", recognised by their demo cookie. HTTPS with a certificate Caddy obtains and renews itself. It replaces any X-Forwarded-For
 # sent by a visitor with the real address.
 {$SITE_ADDRESS} {
     encode gzip
@@ -15,15 +16,37 @@
         max_size 6MB
     }
 
-    handle /api/* {
-        reverse_proxy backend:8000
-    }
+    route {
+        # Signing in with a password always reaches the real application and leaves the demo.
+        @password path /api/v1/auth/login /api/v1/auth/candidate/login /api/v1/auth/candidate/register
+        handle @password {
+            header +Set-Cookie "hf_demo_access=; Path=/; Max-Age=0; Secure; HttpOnly"
+            header +Set-Cookie "hf_demo_refresh=; Path=/; Max-Age=0; Secure; HttpOnly"
+            reverse_proxy backend:8000
+        }
 
-    handle /health {
-        reverse_proxy backend:8000
-    }
+        handle /api/v1/auth/demo {
+            reverse_proxy demo-backend:8000
+        }
 
-    handle {
-        reverse_proxy frontend:3000
+        @visitor {
+            path /api/*
+            header_regexp Cookie (^|;\s*)hf_demo_(access|refresh)=
+        }
+        handle @visitor {
+            reverse_proxy demo-backend:8000
+        }
+
+        handle /api/* {
+            reverse_proxy backend:8000
+        }
+
+        handle /health {
+            reverse_proxy backend:8000
+        }
+
+        handle {
+            reverse_proxy frontend:3000
+        }
     }
 }

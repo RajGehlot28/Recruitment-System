@@ -378,16 +378,20 @@ class AssistantService:
         if len(prior_msgs) == 0 and agent_result.suggested_thread_title:
             conv.title = agent_result.suggested_thread_title.strip()[:200]
 
-        job_outcome = await JobActions(self._job_service, self._actor, self._settings).apply(
-            conv,
-            agent_result,
-            message_text,
-            answering=answering,
-            job_context=job_context,
-            had_existing_jd=had_existing_jd,
-            status_before=status_before,
-            first_turn=not prior_msgs,
-        )
+        actions = JobActions(self._job_service, self._actor, self._settings)
+        if self._settings.demo_mode:
+            job_outcome = await actions.answer_only(conv, agent_result, answering=answering)
+        else:
+            job_outcome = await actions.apply(
+                conv,
+                agent_result,
+                message_text,
+                answering=answering,
+                job_context=job_context,
+                had_existing_jd=had_existing_jd,
+                status_before=status_before,
+                first_turn=not prior_msgs,
+            )
         reply_text = job_outcome.reply_text
         # What the answer could draw on, for the live judge.
         self.answered_by_functions = outcome is not None

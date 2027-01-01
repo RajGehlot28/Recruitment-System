@@ -1,1 +1,1 @@
-site_name = "hireflow-rbp.duckdns.org"
+site_name = "hireflow-app.duckdns.org"

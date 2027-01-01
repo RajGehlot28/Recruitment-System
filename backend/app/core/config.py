@@ -41,6 +41,14 @@ class Settings(BaseSettings):
     login_max_failures_per_ip: int = 30
     login_window_minutes: int = 15
     chat_messages_per_minute: int = 30
+    # Public demo: made-up data, a "Try as Recruiter" button, nothing can be changed.
+    # Only for an instance with its own database and no integration credentials.
+    demo_mode: bool = False
+    # For the real instance when the proxy serves a demo instance on the same address:
+    # the sign-in pages then offer "Try as" next to the password form.
+    demo_offered: bool = False
+    demo_messages_per_hour: int = 20  # from one address
+    demo_messages_per_day: int = 60  # all visitors together; protects the model quota
     rate_limit_per_minute: int = 300  # all requests from one address
     rate_limit_auth_per_minute: int = 20  # sign-in and registration from one address
 

@@ -48,6 +48,37 @@ class JobActions:
         self._actor = actor
         self._settings = settings
 
+    async def answer_only(
+        self, conv: AssistantConversation, agent_result: Any, *, answering: bool
+    ) -> JobOutcome:
+        """For the read-only demo: the model's answer, with no job created or changed."""
+        wants_change = not answering and any(
+            (
+                agent_result.should_create_job,
+                agent_result.should_update_requirements,
+                agent_result.should_generate_jd,
+                agent_result.should_publish_job,
+                agent_result.desired_job_status,
+            )
+        )
+        reply_text = agent_result.assistant_reply
+        if wants_change:
+            reply_text = "This is a read-only demo, so no job was created or changed."
+        elif claims_an_action(reply_text, answering=answering):
+            reply_text = DID_NOT_DO_THAT
+        status = (
+            (await self._jobs.get_job_detail(conv.job_id)).status if conv.job_id else None
+        )
+        return JobOutcome(
+            reply_text=reply_text,
+            job_created=False,
+            requirements_updated=False,
+            jd_drafted=False,
+            published=False,
+            status=status,
+            url=None,
+        )
+
     async def apply(
         self,
         conv: AssistantConversation,

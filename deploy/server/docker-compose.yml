@@ -41,6 +41,7 @@ services:
     environment:
       APP_ENV: production
       DATABASE_URL: postgresql+asyncpg://hireflow:${DB_PASSWORD:?}@db:5432/hireflow
+      DEMO_OFFERED: "true"
       STORAGE_BACKEND: s3
       S3_ENDPOINT_URL: ""
       S3_ACCESS_KEY: ""
@@ -73,6 +74,39 @@ services:
     environment:
       API_URL: ${PUBLIC_URL:?}
 
+  # The public demo: the same code on its own database with made-up data. It is given no
+  # email, calendar, sheet, meeting, storage or tracing credentials.
+  demo-backend:
+    <<: *service
+    build: ../../backend
+    user: "1000:1000"
+    env_file: /opt/hireflow/demo.env
+    environment:
+      APP_ENV: production
+      DEMO_MODE: "true"
+      # Their own names, so the proxy can tell demo visitors apart.
+      ACCESS_COOKIE_NAME: hf_demo_access
+      REFRESH_COOKIE_NAME: hf_demo_refresh
+      DEFAULT_ORG_SLUG: demo
+      DATABASE_URL: postgresql+asyncpg://hireflow_demo:${DEMO_DB_PASSWORD:?}@db:5432/hireflow_demo
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_PATH: /tmp/demo_storage
+      LIVE_JUDGE_SAMPLE_RATE: "0"
+      AGENT_BACKEND_MODE: http
+      AGENT_BACKEND_URL: http://agent:8001
+      COOKIE_SECURE: "true"
+      COOKIE_SAMESITE: lax
+      CORS_ORIGINS: ${PUBLIC_URL:?}
+      PUBLIC_PORTAL_BASE_URL: ${PUBLIC_URL:?}
+    command: >
+      uvicorn app.main:app --host 0.0.0.0 --port 8000
+      --proxy-headers --forwarded-allow-ips=*
+    depends_on:
+      db:
+        condition: service_healthy
+      agent:
+        condition: service_started
+
   proxy:
     <<: *service
     image: caddy:2-alpine
@@ -87,6 +121,7 @@ services:
     depends_on:
       - backend
       - frontend
+      - demo-backend
 
 volumes:
   pgdata:

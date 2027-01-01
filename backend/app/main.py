@@ -22,6 +22,8 @@ from app.modules.assistant.router import router as assistant_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.communications.router import router as communications_router
+from app.modules.demo.guard import add_demo_guard
+from app.modules.demo.router import router as demo_router
 from app.modules.evaluation.router import router as evaluation_router
 from app.modules.hiring.router import router as hiring_router
 from app.modules.integrations.email import build_email_sender
@@ -77,7 +79,8 @@ async def lifespan(app: FastAPI):
     init_engine(settings)
     tracing.configure(settings)
     background: list[asyncio.Task] = []
-    if settings.app_env != "test":
+    # The demo has its own sample data and does no background work.
+    if settings.app_env != "test" and not settings.demo_mode:
         factory = get_session_factory()
         try:
             async with factory() as session:
@@ -144,6 +147,7 @@ def create_app() -> FastAPI:
         app.add_exception_handler(error, database_unavailable)
 
     # Added before CORS, so a refused request still carries the headers the browser needs.
+    add_demo_guard(app, lambda: app.dependency_overrides.get(get_settings, get_settings)())
     add_rate_limits(
         app, lambda: app.dependency_overrides.get(get_settings, get_settings)()
     )
@@ -161,6 +165,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "service": "hireflow-api"}
 
     app.include_router(auth_router)
+    app.include_router(demo_router)
     app.include_router(organizations_router)
     app.include_router(users_router)
     app.include_router(jobs_router)

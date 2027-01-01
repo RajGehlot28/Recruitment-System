@@ -182,7 +182,7 @@ def _routes() -> list[tuple[str, str]]:
 
 
 # What a visitor who is not signed in may call.
-PUBLIC = ("/api/v1/public/", "/api/v1/auth/", "/api/v1/unsubscribe")
+PUBLIC = ("/api/v1/public/", "/api/v1/auth/", "/api/v1/unsubscribe", "/api/v1/demo")
 
 
 async def test_no_staff_or_candidate_route_answers_a_visitor(client: AsyncClient) -> None:

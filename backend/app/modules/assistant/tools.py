@@ -183,6 +183,9 @@ _FUNCTIONS: dict[str, Callable[[ToolContext, Any, dict], Awaitable[Reply]]] = {
     "get_shortlist_report": get_shortlist_report,
 }
 CHANGES_DATA = frozenset({"change_application_status"}) | hiring_tools.CHANGES_DATA
+# Also refused in the demo: they reach a mailbox or the web, not the sample data.
+_NOT_IN_DEMO = CHANGES_DATA | {"read_replies", "research_web"}
+DEMO_REFUSAL = "This is a read-only demo, so nothing was changed, sent or looked up online."
 
 
 _ABOUT_PEOPLE = frozenset(
@@ -197,6 +200,8 @@ _ABOUT_PEOPLE = frozenset(
 
 async def _run_one(ctx: ToolContext, call: dict) -> Reply | None:
     name = str(call.get("name"))
+    if ctx.settings.demo_mode and name in _NOT_IN_DEMO:
+        return Reply(DEMO_REFUSAL)
     if name in ("filter_applicants", "search_resumes"):
         # "All jobs" when no job is named or open.
         search = hiring_tools.GENERAL_FUNCTIONS[name]
