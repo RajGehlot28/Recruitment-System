@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Hiring Insights</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="auth-gate" class="auth-center">
+    <p class="muted">Verifying recruiter session...</p>
+  </div>
+  <div id="protected-shell" class="hidden">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1 style="margin:0;font-size:18px;">Hiring Insights</h1>
+        <p id="ins-identity" class="muted" style="margin:0;">Loading...</p>
+      </div>
+      <nav class="nav">
+        <a href="/chatbot" class="btn">Talk to the Chatbot</a>
+        <a href="/hr" class="muted">HR Workspace</a>
+        <button id="ins-logout" type="button" class="btn btn-outline">Sign Out</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container stack">
+    <div id="ins-alert" class="alert hidden"></div>
+    <section class="grid-4" id="ins-figures"></section>
+    <div class="grid-2">
+      <section class="card stack">
+        <h2 style="margin:0;font-size:16px;">Funnel</h2>
+        <table class="data-table"><tbody id="ins-funnel"></tbody></table>
+      </section>
+      <section class="card stack">
+        <h2 style="margin:0;font-size:16px;">Needs Attention</h2>
+        <div id="ins-attention" class="stack"></div>
+      </section>
+    </div>
+    <section class="card stack">
+      <h2 style="margin:0;font-size:16px;">Offers</h2>
+      <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead><tr><th>Candidate</th><th>Job</th><th>Salary</th><th>Status</th><th>Expires</th></tr></thead>
+          <tbody id="ins-offers"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="card stack">
+      <h2 style="margin:0;font-size:16px;">Connections &amp; Spreadsheet</h2>
+      <p id="ins-connections" class="muted" style="margin:0;"></p>
+      <div class="row"><button id="sync-btn" type="button" class="btn btn-outline">Sync spreadsheet</button></div>
+      <p id="sync-result" class="muted" style="margin:0;white-space:pre-line;"></p>
+    </section>
+    <section class="card stack">
+      <h2 style="margin:0;font-size:16px;">Templates</h2>
+      <form id="templates-form" class="stack">
+        <label class="field-label" for="tpl-offer">Offer letter (use $name, $job_title, $salary, $start_date, $expires_on, $location, $portal, $organization)</label>
+        <textarea id="tpl-offer" class="textarea" rows="8" maxlength="5000"></textarea>
+        <label class="field-label" for="tpl-criteria">Evaluation criteria, one per line</label>
+        <textarea id="tpl-criteria" class="textarea" rows="4"></textarea>
+        <div><button type="submit" class="btn">Save templates</button></div>
+      </form>
+    </section>
+  </main>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/insights.js"></script>
+</body>
+</html>

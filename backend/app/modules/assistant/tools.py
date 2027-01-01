@@ -6,15 +6,17 @@ cannot invent an outcome. A status change is only proposed; it happens on Confir
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent_client import AgentClient
+from app.core.config import Settings
 from app.core.tenancy import UserContext
 from app.modules.applications.service import RecruiterApplicationService
 from app.modules.applications.status import SHORTLIST_STATUSES, label
+from app.modules.assistant import hiring_tools
 from app.modules.assistant.applicants import (
     Reply,
     ambiguous_names,
@@ -80,6 +82,8 @@ class ToolContext:
     earlier: list[str]  # previous messages, oldest first
     jobs: list[Any]
     job: Any | None  # the job being discussed
+    settings: Settings
+    said_before: list[str]  # the recruiter's earlier messages only
 
     def job_for(self, title: str | None):
         wanted = (title or "").strip().lower()
@@ -110,7 +114,11 @@ async def change_application_status(ctx: ToolContext, job, call: dict) -> Reply:
     matches = _people(ctx, await ctx.applicants(job), call.get("candidate_names") or [])
     if not matches:
         return Reply("Which applicants do you mean? Name them and ask again.")
-    return propose_status_change(matches, status, ctx.message)
+    reply = propose_status_change(matches, status, ctx.message)
+    if reply.pending_status:
+        typed = [{"type": "status", **change} for change in reply.pending_status]
+        reply = replace(reply, pending_status=typed)
+    return reply
 
 
 async def rank_candidates(ctx: ToolContext, job, call: dict) -> Reply:
@@ -122,6 +130,12 @@ async def rank_candidates(ctx: ToolContext, job, call: dict) -> Reply:
     except ValueError as exc:
         return Reply(f"{exc}\n\n{describe_applicants(job.title, applicants)}")
     count = call.get("count")
+    if count == 1:
+        # The close second is shown too, so one name is never given without its context.
+        return Reply(
+            describe_ranking(view, applicants, 2)
+            + "\n\nThe first is the strongest; the second is the runner-up."
+        )
     return Reply(describe_ranking(view, applicants, count if count and count > 0 else None))
 
 
@@ -159,41 +173,85 @@ async def get_shortlist_report(ctx: ToolContext, job, call: dict) -> Reply:
     )
 
 
+TOOLS += hiring_tools.TOOLS
+
 _FUNCTIONS: dict[str, Callable[[ToolContext, Any, dict], Awaitable[Reply]]] = {
     "change_application_status": change_application_status,
     "rank_candidates": rank_candidates,
     "get_candidate_report": get_candidate_report,
     "get_shortlist_report": get_shortlist_report,
 }
-CHANGES_DATA = frozenset({"change_application_status"})
+CHANGES_DATA = frozenset({"change_application_status"}) | hiring_tools.CHANGES_DATA
 
 
-_ABOUT_PEOPLE = frozenset({"change_application_status", "get_candidate_report"})
+_ABOUT_PEOPLE = frozenset(
+    {
+        "change_application_status",
+        "get_candidate_report",
+        "read_replies",
+        *hiring_tools.PERSON_FUNCTIONS,
+    }
+)
+
+
+async def _run_one(ctx: ToolContext, call: dict) -> Reply | None:
+    name = str(call.get("name"))
+    if name in ("filter_applicants", "search_resumes"):
+        # "All jobs" when no job is named or open.
+        search = hiring_tools.GENERAL_FUNCTIONS[name]
+        return await search(ctx, ctx.job_for(call.get("job_title")), call)
+    if name in hiring_tools.GENERAL_FUNCTIONS:
+        return await hiring_tools.GENERAL_FUNCTIONS[name](ctx, None, call)
+    function = (
+        _FUNCTIONS.get(name)
+        or hiring_tools.PERSON_FUNCTIONS.get(name)
+        or hiring_tools.JOB_FUNCTIONS.get(name)
+    )
+    if function is None:
+        return None
+    job = await _job_of(ctx, call)
+    if job is None:
+        return Reply("Which job do you mean? Name it and ask again.")
+    if name in hiring_tools.PERSON_FUNCTIONS:
+        matches = _people(ctx, await ctx.applicants(job), call.get("candidate_names") or [])
+        reply = await function(ctx, job, call, matches)
+    else:
+        reply = await function(ctx, job, call)
+    if ctx.job is not None and job.id != ctx.job.id and name in _ABOUT_PEOPLE:
+        # The recruiter sees which application is being acted on.
+        reply = replace(reply, text=f"For the **{job.title}** job:\n\n{reply.text}")
+    return reply
 
 
 async def _job_of(ctx: ToolContext, call: dict):
-    """The job a call is about. With none named or open, the one job the people applied to."""
+    """The job a call is about.
+
+    A job the recruiter names wins. Otherwise, when the people did not apply to the open
+    job, it is the one job they did apply to.
+    """
     job = ctx.job_for(call.get("job_title"))
-    if job is not None or call.get("name") not in _ABOUT_PEOPLE:
+    if call.get("name") not in _ABOUT_PEOPLE:
+        return job
+    if job is not None and job.title.lower() in ctx.message.lower():
         return job
     names = call.get("candidate_names") or []
+    if job is not None and _people(ctx, await ctx.applicants(job), names):
+        return job
     found = [j for j in ctx.jobs if _people(ctx, await ctx.applicants(j), names)]
-    return found[0] if len(found) == 1 else None
+    return found[0] if len(found) == 1 else job
 
 
 async def run_tools(ctx: ToolContext, calls: list[dict]) -> Reply | None:
     """Run the chosen functions and join their replies; None if there was nothing to run."""
     replies: list[Reply] = []
     for call in calls[:5]:
-        function = _FUNCTIONS.get(str(call.get("name")))
-        if function is None:
-            continue
-        job = await _job_of(ctx, call)
-        replies.append(
-            await function(ctx, job, call)
-            if job is not None
-            else Reply("Which job do you mean? Name it and ask again.")
-        )
+        reply = await _run_one(ctx, call)
+        if reply is not None:
+            replies.append(reply)
+    return join_replies(replies)
+
+
+def join_replies(replies: list[Reply]) -> Reply | None:
     if not replies:
         return None
     pending = [change for reply in replies for change in reply.pending_status or []]

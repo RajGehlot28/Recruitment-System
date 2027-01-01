@@ -6,6 +6,7 @@ from app.core.interfaces import CacheProvider
 from app.core.tenancy import Role, TenantScope
 from app.db.models import (
     Application,
+    Interview,
     Job,
     Organization,
     OrganizationSettings,
@@ -144,6 +145,15 @@ class OrganizationService:
         ).one()
         total_apps, shortlisted_count, selected_count = (int(x or 0) for x in app_counts)
 
+        interviews_count = (
+            await self._session.execute(
+                select(func.count(Interview.id)).where(
+                    Interview.organization_id == org_id,
+                    Interview.status.in_(("scheduled", "completed")),
+                )
+            )
+        ).scalar_one()
+
         role_counts = (
             await self._session.execute(
                 select(
@@ -179,7 +189,7 @@ class OrganizationService:
             draft_jobs=draft_jobs,
             total_applications=total_apps,
             shortlisted_count=shortlisted_count,
-            interviews_count=0,
+            interviews_count=int(interviews_count or 0),
             selected_count=selected_count,
             active_recruiters=active_recruiters,
             active_interviewers=active_interviewers,

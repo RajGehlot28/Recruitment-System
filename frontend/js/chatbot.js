@@ -77,7 +77,7 @@
     if (!waiting && last && last.metadata_json && last.metadata_json.pending_status) {
       html += `
         <div class="row">
-          <button type="button" class="btn" data-reply="Confirm">Confirm change</button>
+          <button type="button" class="btn" data-reply="Confirm">Confirm</button>
           <button type="button" class="btn btn-outline" data-reply="Cancel">Cancel</button>
         </div>`;
     }

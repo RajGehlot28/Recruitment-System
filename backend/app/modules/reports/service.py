@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.tenancy import UserContext
-from app.db.models import Application, Organization
+from app.db.models import Application, Interview, Offer, Organization
 from app.db.repository import TenantScopedRepository
 from app.modules.applications.schemas import RecruiterApplicationResponse
 from app.modules.applications.service import RecruiterApplicationService
@@ -21,7 +21,13 @@ from app.modules.applications.status import SHORTLIST_STATUSES, label
 from app.modules.audit.service import AuditService
 from app.modules.matching.schemas import CandidateMatch
 from app.modules.matching.service import MatchingService
-from app.modules.reports.pdf import CandidateSection, candidate_report, shortlist_report
+from app.modules.offers.service import current_status
+from app.modules.reports.pdf import (
+    CandidateSection,
+    candidate_report,
+    final_report,
+    shortlist_report,
+)
 
 
 @dataclass(frozen=True)
@@ -125,6 +131,63 @@ class ReportService:
         )
         await self._record("candidate", "application", application_id)
         return Report(_filename("candidate", applicant.candidate_name, job), content)
+
+    async def final(self, application_id: UUID) -> Report:
+        """Assessment, interview feedback, decision and offer for one applicant."""
+        application = await TenantScopedRepository(
+            self._session, self._scope, Application
+        ).get_by_id(application_id)
+        if application is None:
+            raise LookupError("Application not found")
+        organization, job, applicants, matches = await self._job_data(application.job_id)
+        applicant = next(a for a in applicants if a.id == application_id)
+        interviews = (
+            await self._session.execute(
+                TenantScopedRepository(self._session, self._scope, Interview)
+                .scoped_select()
+                .where(
+                    Interview.application_id == application_id, Interview.status != "cancelled"
+                )
+                .order_by(Interview.round_number)
+            )
+        ).scalars().all()
+        offer = (
+            await self._session.execute(
+                TenantScopedRepository(self._session, self._scope, Offer)
+                .scoped_select()
+                .where(Offer.application_id == application_id)
+            )
+        ).scalar_one_or_none()
+        rounds = [
+            (
+                f"Round {i.round_number}",
+                f"Rating {i.feedback_rating}/5, {label(i.feedback_recommendation)}. "
+                f"{i.feedback_summary or i.feedback_notes or ''}"
+                if i.feedback_at
+                else f"{label(i.status).capitalize()}, no feedback yet",
+            )
+            for i in interviews
+        ]
+        outcome = [("Decision", label(applicant.status).capitalize())]
+        if offer:
+            outcome.append(
+                (
+                    "Offer",
+                    f"{current_status(offer, applicant.status)}: {offer.salary}, "
+                    f"start {offer.start_date:%d %b %Y}",
+                )
+            )
+        content = await asyncio.to_thread(
+            final_report,
+            organization,
+            job,
+            self._generated(),
+            _section(applicant, matches.get(application_id)),
+            rounds,
+            outcome,
+        )
+        await self._record("final", "application", application_id)
+        return Report(_filename("final", applicant.candidate_name, job), content)
 
     async def shortlist(self, job_id: UUID) -> Report:
         organization, job, applicants, matches = await self._job_data(job_id)

@@ -15,6 +15,8 @@ class AssistantTurnInput(BaseModel):
     actor: AgentActorContext
     conversation_id: UUID
     langgraph_thread_id: str
+    current_date: str = ""
+    tool_results: list[str] = Field(default_factory=list)
     user_message: str
     history: list[dict[str, str]] = Field(default_factory=list)
     job_context: dict[str, Any] | None = None
@@ -31,6 +33,25 @@ class ToolCall(BaseModel):
     status: str = ""
     job_title: str = ""
     count: int | None = None
+    # Interviews and offers
+    start_times: list[str] = Field(default_factory=list)
+    duration_minutes: int | None = None
+    interviewer: str | None = None
+    meeting_url: str | None = None
+    salary: str | None = None
+    start_date: str | None = None
+    expires_on: str | None = None
+    # Messages, research and notes
+    subject: str | None = None
+    body: str | None = None
+    query: str | None = None
+    # Filtering
+    min_years: float | None = None
+    more_than_years: float | None = None
+    max_years: float | None = None
+    location: str | None = None
+    has_skills: list[str] = Field(default_factory=list)
+    lacks_skills: list[str] = Field(default_factory=list)
 
 
 class ProposedJob(BaseModel):
@@ -64,6 +85,7 @@ class AssistantTurnResult(BaseModel):
     should_publish_job: bool = False
     desired_job_status: Literal["closed", "draft"] | None = None
     tool_calls: list[ToolCall] = Field(default_factory=list)
+    continue_after_tools: bool = False
 
 
 class JDGenerateInput(BaseModel):
@@ -156,6 +178,7 @@ class JudgeInput(BaseModel):
     rubric: str = Field(max_length=2000)
     expected_facts: list[str] = Field(default_factory=list, max_length=30)
     records_changed: list[str] = Field(default_factory=list, max_length=30)
+    source_records: str = Field(default="", max_length=20000)
 
 
 class JudgeOutput(BaseModel):

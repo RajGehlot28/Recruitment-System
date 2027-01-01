@@ -1,8 +1,9 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
@@ -209,6 +210,7 @@ class Candidate(Base, OrgScopedMixin, TimestampMixin):
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     location: Mapped[str | None] = mapped_column(String(160), nullable=True)
     parsed_profile: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
+    email_opt_out: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class Document(Base, OrgScopedMixin, TimestampMixin):
@@ -334,9 +336,12 @@ class MatchAssessment(Base, OrgScopedMixin, TimestampMixin):
 
 
 class CommunicationDraft(Base, OrgScopedMixin, TimestampMixin):
-    """A message to a candidate that a person must approve. Sending is not done here."""
+    """One outbound message. A person approves it before it can be sent."""
 
     __tablename__ = "communication_drafts"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "dedupe_key", name="uq_drafts_org_dedupe"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
     application_id: Mapped[UUID] = mapped_column(
@@ -358,6 +363,106 @@ class CommunicationDraft(Base, OrgScopedMixin, TimestampMixin):
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Empty means the candidate; set for messages to staff, such as an interviewer.
+    recipient: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    calendar_invite: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dedupe_key: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Interview(Base, OrgScopedMixin, TimestampMixin):
+    """One interview round. `proposed` waits for the candidate to choose a time."""
+
+    __tablename__ = "interviews"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    application_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("applications.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    interviewer_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    round_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="scheduled", nullable=False)
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_minutes: Mapped[int] = mapped_column(Integer, default=45, nullable=False)
+    offered_slots: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
+    meeting_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    meeting_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    calendar_event_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    feedback_rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    feedback_recommendation: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    feedback_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    feedback_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Offer(Base, OrgScopedMixin, TimestampMixin):
+    """The offer made on an application."""
+
+    __tablename__ = "offers"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "application_id", name="uq_offers_org_application"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    application_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("applications.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String(16), default="draft", nullable=False)
+    salary: Mapped[str] = mapped_column(String(120), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    expires_on: Mapped[date] = mapped_column(Date, nullable=False)
+    letter: Mapped[str] = mapped_column(Text, nullable=False)
+    approved_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class InterviewKit(Base, OrgScopedMixin, TimestampMixin):
+    """Questions, scoring rubric and assignment for a job."""
+
+    __tablename__ = "interview_kits"
+    __table_args__ = (UniqueConstraint("organization_id", "job_id", name="uq_kit_org_job"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    job_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("jobs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    content: Mapped[dict] = mapped_column(JSONType, default=dict, nullable=False)
+    model: Mapped[str] = mapped_column(String(120), nullable=False)
+
+
+class RecruiterNote(Base, OrgScopedMixin, TimestampMixin):
+    """Something the recruiter asked the assistant to remember."""
+
+    __tablename__ = "recruiter_notes"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    text: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_by: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class SheetSync(Base, OrgScopedMixin, TimestampMixin):
+    """What one spreadsheet sync wrote and found; the newest one is the comparison base."""
+
+    __tablename__ = "sheet_syncs"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    rows: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
+    changes: Mapped[list] = mapped_column(JSONType, default=list, nullable=False)
 
 
 class EvalRun(Base, OrgScopedMixin, TimestampMixin):

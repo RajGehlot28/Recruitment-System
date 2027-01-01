@@ -66,6 +66,24 @@ class Settings(BaseSettings):
     gemini_chat_model: str = "gemini-3.5-flash-lite"
     eval_judge_model: str = ""  # used when the agent runs inside this process
 
+    # Integrations. Each is off until configured; secrets come from the environment only.
+    org_timezone: str = "Asia/Kolkata"
+    research_daily_limit: int = 25
+    smtp_host: str = ""  # e.g. smtp.gmail.com
+    smtp_port: int = 587
+    # Replies are read from the same account. Empty: derived from smtp_host.
+    imap_host: str = ""
+    imap_port: int = 993
+    smtp_user: str = ""
+    smtp_password: str = ""  # for Gmail, an app password
+    email_from: str = ""
+    google_calendar_id: str = ""
+    google_sheet_id: str = ""
+    google_service_account_file: str = ""
+    zoom_account_id: str = ""
+    zoom_client_id: str = ""
+    zoom_client_secret: str = ""
+
     # CORS & Public Career Portal Base URL (switch to live domain in V4 deployment)
     cors_origins: str = "http://localhost:3000"
     public_portal_base_url: str = "http://localhost:3000"

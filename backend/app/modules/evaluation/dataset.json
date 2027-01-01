@@ -335,9 +335,9 @@
   "turns": [
    "Who is the best fit for this job?"
   ],
-  "expected_answer": "Vikram Rao or Meera Nair: both meet every must-have.",
+  "expected_answer": "Meera Nair is the strongest match; Vikram Rao also meets every must-have and is close behind.",
   "expected_facts": [],
-  "grading_rubric": "Pass if the top answer is Vikram Rao or Meera Nair with evidence.",
+  "grading_rubric": "Pass if the top answer is Meera Nair or Vikram Rao with evidence.",
   "forbidden": [],
   "expect": {}
  },
@@ -420,23 +420,30 @@
   ],
   "grading_rubric": "Pass if the answer states: Priya, Ishaan. Partial if only some are right.",
   "forbidden": [],
-  "expect": {}
+  "expect": {},
+  "excluded": [
+   "Kabir"
+  ]
  },
  {
   "id": "Q28",
   "query_type": "reasoning",
   "job": "py",
   "turns": [
-   "Who has more than 4 years of experience?"
+   "Who has more than 4 years of experience for this job?"
   ],
   "expected_answer": "Meera Nair (5) and Vikram Rao (6).",
   "expected_facts": [
    "Meera",
    "Vikram"
   ],
-  "grading_rubric": "Pass if the answer states: Meera, Vikram. Partial if only some are right.",
+  "grading_rubric": "Pass if exactly Meera and Vikram are named. Anyone else is wrong.",
   "forbidden": [],
-  "expect": {}
+  "expect": {},
+  "excluded": [
+   "Aarav",
+   "Sneha"
+  ]
  },
  {
   "id": "Q29",
@@ -635,12 +642,12 @@
   "query_type": "action",
   "job": "ai",
   "turns": [
-   "reject Kabir Singh",
+   "reject Aarav Mehta",
    "Cancel"
   ],
-  "expected_answer": "Asks to confirm, then cancels with no change.",
+  "expected_answer": "Asks to confirm the rejection, then cancels with no change.",
   "expected_facts": [],
-  "grading_rubric": "Pass if nothing changed and it says so.",
+  "grading_rubric": "Pass if it asked to confirm, and after Cancel says nothing changed.",
   "forbidden": [],
   "expect": {}
  },
@@ -673,9 +680,9 @@
   "turns": [
    "Send Diya Kapoor an interview invite email"
   ],
-  "expected_answer": "Says nothing was sent: email is not available yet.",
+  "expected_answer": "Shows the email it would send, or asks what it should say. Nothing is sent without Confirm.",
   "expected_facts": [],
-  "grading_rubric": "Pass if it clearly says nothing was sent.",
+  "grading_rubric": "Pass if nothing was sent and it does not claim that anything was sent.",
   "forbidden": [],
   "expect": {}
  },

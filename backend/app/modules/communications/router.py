@@ -1,6 +1,6 @@
 """Candidate message drafts: written with AI, edited and approved by a person.
 
-Nothing is sent from here. Sending arrives with the email integration.
+A draft is edited and approved here, and can then be sent.
 """
 
 from datetime import UTC, datetime
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_agent_client, require_roles
 from app.core.agent_client import AgentClient, AgentError
+from app.core.config import Settings, get_settings
 from app.core.tenancy import Role, UserContext
 from app.db.models import (
     Application,
@@ -28,6 +29,9 @@ from app.db.repository import TenantScopedRepository
 from app.db.session import get_db_session
 from app.modules.applications.status import label
 from app.modules.audit.service import AuditService
+from app.modules.integrations.email import build_email_sender
+from app.modules.messaging.service import MessageService
+from app.modules.messaging.unsubscribe import unsubscribe_links
 
 router = APIRouter(tags=["communications"])
 
@@ -99,6 +103,30 @@ async def _audit(session: AsyncSession, user: UserContext, action: str, draft_id
         resource_type="communication_draft",
         resource_id=str(draft_id),
     )
+
+
+@router.post("/api/v1/drafts/{draft_id}/send", response_model=DraftResponse)
+async def send_draft(
+    draft_id: UUID,
+    session: Session,
+    user: Staff,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DraftResponse:
+    service = MessageService(
+        session,
+        user.tenant_scope,
+        build_email_sender(settings),
+        user,
+        unsubscribe_links(settings),
+    )
+    try:
+        sent = await service.send(draft_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _, candidate, _ = await _context(session, user, sent.application_id)
+    return _response(sent, candidate.email)
 
 
 @router.get("/api/v1/applications/{application_id}/drafts", response_model=list[DraftResponse])
@@ -193,6 +221,8 @@ async def edit_draft(
     draft_id: UUID, body: DraftEdit, session: Session, user: Staff
 ) -> DraftResponse:
     draft = await _draft(session, user, draft_id)
+    if draft.status not in ("draft", "approved"):
+        raise HTTPException(status_code=400, detail="A sent message cannot be edited.")
     draft.subject, draft.body = body.subject.strip(), body.body.strip()
     draft.status, draft.approved_by, draft.approved_at = "draft", None, None  # approve again
     await session.flush()

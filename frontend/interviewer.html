@@ -25,43 +25,14 @@
   </header>
 
   <main class="container stack">
-    <section class="card stack">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <h2 style="margin:0;font-size:16px;">Upcoming Interviews (<span id="upcoming-count">0</span>)</h2>
-        <span id="int-note" class="muted"></span>
-      </div>
-      <div style="overflow-x:auto;">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Candidate Name</th>
-              <th>Email</th>
-              <th>Resume</th>
-              <th>Zoom Link</th>
-            </tr>
-          </thead>
-          <tbody id="upcoming-body"></tbody>
-        </table>
-      </div>
+    <div id="int-alert" class="alert hidden"></div>
+    <section class="stack">
+      <h2 style="margin:0;font-size:16px;">Upcoming Interviews (<span id="upcoming-count">0</span>)</h2>
+      <div id="upcoming-list" class="stack"></div>
     </section>
-
-    <section class="card stack">
+    <section class="stack">
       <h2 style="margin:0;font-size:16px;">Past Interviews (<span id="past-count">0</span>)</h2>
-      <div style="overflow-x:auto;">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Candidate Name</th>
-              <th>Email</th>
-              <th>Resume</th>
-              <th>Zoom Link</th>
-            </tr>
-          </thead>
-          <tbody id="past-body"></tbody>
-        </table>
-      </div>
+      <div id="past-list" class="stack"></div>
     </section>
   </main>
   </div>

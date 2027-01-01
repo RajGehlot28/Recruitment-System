@@ -55,6 +55,7 @@ class AgentAssistantTurnDTO(BaseModel):
     should_publish_job: bool = False
     desired_job_status: str | None = None
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
+    continue_after_tools: bool = False
 
     _fix_jd = field_validator("proposed_jd_markdown")(unescape_line_breaks)
 
@@ -122,6 +123,8 @@ class AgentClient(ABC):
         retrieved_jobs: list[dict[str, Any]],
         workspace: dict[str, Any] | None = None,
         tools: list[dict[str, Any]] | None = None,
+        current_date: str = "",
+        tool_results: list[str] | None = None,
     ) -> AgentAssistantTurnDTO:
         """Execute one LangGraph assistant turn."""
 
@@ -168,6 +171,20 @@ class AgentClient(ABC):
         """Write a candidate message without any personal data."""
 
     @abstractmethod
+    async def interview_kit(self, *, job_title: str, requirements: dict) -> dict:
+        """Questions, rubric and assignment for a job."""
+
+    @abstractmethod
+    async def summarise_feedback(
+        self, *, job_title: str, rating: int, recommendation: str, notes: str
+    ) -> str:
+        """A short summary of an interviewer's notes."""
+
+    @abstractmethod
+    async def research(self, *, query: str) -> dict:
+        """A web-grounded answer with its sources."""
+
+    @abstractmethod
     async def judge(self, payload: dict) -> AgentJudgeDTO:
         """Grade one chatbot answer."""
 
@@ -178,6 +195,19 @@ class AgentClient(ABC):
 
 class _BaseAgentClient(AgentClient):
     """Shared request/response serialization for HTTP and embedded Agent Backend clients."""
+
+    async def summarise_replies(self, *, question: str, emails: list[dict]) -> str:
+        data = await self._post(
+            "/agent/v1/email/replies", {"question": question, "emails": emails}
+        )
+        return str(data.get("reply_summary", ""))
+
+    async def search_resumes(self, *, query: str, documents: list[dict]) -> list[dict]:
+        """The documents that satisfy the search, each with a quoted passage."""
+        data = await self._post(
+            "/agent/v1/search/resumes", {"query": query, "documents": documents}
+        )
+        return data.get("matches") or []
 
     @abstractmethod
     async def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -204,6 +234,8 @@ class _BaseAgentClient(AgentClient):
         retrieved_jobs: list[dict[str, Any]],
         workspace: dict[str, Any] | None = None,
         tools: list[dict[str, Any]] | None = None,
+        current_date: str = "",
+        tool_results: list[str] | None = None,
     ) -> AgentAssistantTurnDTO:
         data = await self._post(
             "/agent/v1/assistant/turn",
@@ -217,6 +249,8 @@ class _BaseAgentClient(AgentClient):
                 "retrieved_jobs": retrieved_jobs,
                 "workspace": workspace,
                 "tools": tools or [],
+                "current_date": current_date,
+                "tool_results": tool_results or [],
             },
         )
         return AgentAssistantTurnDTO.model_validate(data)
@@ -295,6 +329,28 @@ class _BaseAgentClient(AgentClient):
             },
         )
         return AgentDraftDTO.model_validate(data)
+
+    async def interview_kit(self, *, job_title: str, requirements: dict) -> dict:
+        return await self._post(
+            "/agent/v1/interview/kit", {"job_title": job_title, "requirements": requirements}
+        )
+
+    async def summarise_feedback(
+        self, *, job_title: str, rating: int, recommendation: str, notes: str
+    ) -> str:
+        data = await self._post(
+            "/agent/v1/interview/summary",
+            {
+                "job_title": job_title,
+                "rating": rating,
+                "recommendation": recommendation,
+                "notes": notes,
+            },
+        )
+        return str(data["feedback_summary"])[:1500]
+
+    async def research(self, *, query: str) -> dict:
+        return await self._post("/agent/v1/research", {"query": query})
 
     async def judge(self, payload: dict) -> AgentJudgeDTO:
         return AgentJudgeDTO.model_validate(await self._post("/agent/v1/judge", payload))

@@ -4,12 +4,15 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent_client import AgentClient
+from app.core.clock import local_today
 from app.core.config import Settings, get_settings
 from app.core.tenancy import UserContext
 from app.db.models import AssistantConversation, AssistantMessage
 from app.db.repository import TenantScopedRepository
 from app.modules.applications.service import RecruiterApplicationService
 from app.modules.applications.status import label
+from app.modules.assistant.actions import execute
+from app.modules.assistant.agent_loop import run_agent_loop
 from app.modules.assistant.applicants import (
     Reply,
     describe_applicants,
@@ -22,32 +25,21 @@ from app.modules.assistant.applicants import (
 from app.modules.assistant.intents import (
     CANNOT_SEND,
     DID_NOT_DO_THAT,
-    allows_publish,
-    allows_status,
-    asks_for_link,
-    asks_to_pause,
+    asks_something,
     asks_to_send,
-    claims_an_action,
-    demands_publish,
+    has_several_parts,
     is_draft_request,
     is_question,
-    says_not_to,
-    skips_review,
-    without_job_link,
 )
+from app.modules.assistant.job_actions import JobActions
 from app.modules.assistant.schemas import (
     AssistantMessageResponse,
     AssistantTurnResponse,
     ConversationCreateRequest,
     ConversationResponse,
 )
-from app.modules.assistant.tools import CHANGES_DATA, TOOLS, ToolContext, run_tools
+from app.modules.assistant.tools import TOOLS, ToolContext
 from app.modules.assistant.workspace import load_workspace
-from app.modules.jobs.schemas import (
-    JobCreateRequest,
-    JobUpdateRequest,
-    RequirementsPayload,
-)
 from app.modules.jobs.service import JobService
 
 
@@ -180,20 +172,11 @@ class AssistantService:
         service = RecruiterApplicationService(self._session, self._actor)
 
         if pending and is_cancellation(message):
-            return Reply("Cancelled. No status was changed.")
+            return Reply("Cancelled. Nothing was changed or sent.")
         if pending and is_confirmation(message):
-            results = []
             # Older messages stored a single change rather than a list.
-            for change in pending if isinstance(pending, list) else [pending]:
-                try:
-                    await service.update_status(
-                        UUID(change["application_id"]), change["to"], expected=change["from"]
-                    )
-                except (LookupError, ValueError) as exc:
-                    results.append(f"**{change['name']}** was not changed: {exc}")
-                    continue
-                results.append(f"Done. **{change['name']}** is now **{label(change['to'])}**.")
-            return Reply("\n".join(results))
+            actions = pending if isinstance(pending, list) else [pending]
+            return Reply(await execute(self._session, self._actor, self._settings, actions))
 
         if not is_list_request(message):
             return None
@@ -334,219 +317,68 @@ class AssistantService:
         if focus_job and is_draft_request(message_text):
             agent_message = await self._name_recipients(focus_job.id, agent_message, prior_msgs)
 
-        # Delegate LangGraph reasoning to dedicated Agent Backend
-        agent_result = await self._agent.run_assistant_turn(
-            actor=self._actor,
-            conversation_id=conv.id,
-            langgraph_thread_id=conv.langgraph_thread_id,
-            user_message=agent_message,
-            history=[{"role": m.role, "content": m.content} for m in prior_msgs],
-            job_context=job_context,
-            retrieved_jobs=retrieved,
-            workspace=workspace,
-            tools=TOOLS,
-        )
+        async def ask(tool_results: list[str]):
+            # Delegate LangGraph reasoning to dedicated Agent Backend
+            return await self._agent.run_assistant_turn(
+                actor=self._actor,
+                conversation_id=conv.id,
+                langgraph_thread_id=conv.langgraph_thread_id,
+                user_message=agent_message,
+                history=[{"role": m.role, "content": m.content} for m in prior_msgs],
+                job_context=job_context,
+                retrieved_jobs=retrieved,
+                workspace=workspace,
+                tools=TOOLS,
+                current_date=f"{local_today():%A} {local_today().isoformat()}",
+                tool_results=tool_results,
+            )
 
-        # The model chooses functions; they run here, under the same rules as the pages.
-        calls = agent_result.tool_calls
-        if is_question(message_text) or says_not_to(message_text):
-            calls = [c for c in calls if c.get("name") not in CHANGES_DATA]
-        outcome = await run_tools(
-            ToolContext(
+        def context(tool_results: list[str]) -> ToolContext:
+            return ToolContext(
                 session=self._session,
                 actor=self._actor,
                 agent=self._agent,
                 message=message_text.strip(),
-                earlier=[m.content for m in prior_msgs],
+                earlier=[m.content for m in prior_msgs] + tool_results,
                 jobs=jobs,
                 job=focus_job,
-            ),
-            calls,
-        )
+                settings=self._settings,
+                said_before=[m.content for m in prior_msgs if m.role == "user"],
+            )
+
+        # The model chooses functions; they run here, under the same rules as the pages.
+        agent_result, outcome = await run_agent_loop(ask, context, message_text)
         # A turn about candidates never also creates or edits a job.
         answering = answering or outcome is not None
 
         if len(prior_msgs) == 0 and agent_result.suggested_thread_title:
             conv.title = agent_result.suggested_thread_title.strip()[:200]
 
-        job_created = False
-        existing_title = str((job_context or {}).get("title", "")).strip().lower()
-        proposed_title = (
-            agent_result.proposed_job.title.strip().lower()
-            if agent_result.proposed_job is not None
-            else ""
+        job_outcome = await JobActions(self._job_service, self._actor, self._settings).apply(
+            conv,
+            agent_result,
+            message_text,
+            answering=answering,
+            job_context=job_context,
+            had_existing_jd=had_existing_jd,
+            status_before=status_before,
+            first_turn=not prior_msgs,
         )
-        should_create_separate_job = (
-            not answering
-            and agent_result.should_create_job
-            and agent_result.proposed_job is not None
-            and (
-                conv.job_id is None
-                or (bool(proposed_title) and proposed_title != existing_title)
-            )
-        )
-        if should_create_separate_job and agent_result.proposed_job is not None:
-            pj = agent_result.proposed_job
-            created_job = await self._job_service.create_job(
-                self._actor,
-                JobCreateRequest(
-                    title=pj.title,
-                    department=pj.department,
-                    location=pj.location,
-                    employment_type=pj.employment_type,
-                ),
-            )
-            conv.job_id = created_job.id
-            had_existing_jd = False
-            if not agent_result.suggested_thread_title and conv.title in {
-                "New Chat",
-                "HR Assistant Chat",
-            }:
-                conv.title = f"{created_job.title} Hiring"
-            base_url = self._settings.public_portal_base_url.rstrip("/")
-            job_context = {
-                "id": str(created_job.id),
-                "title": created_job.title,
-                "department": created_job.department,
-                "location": created_job.location,
-                "employment_type": created_job.employment_type,
-                "status": created_job.status,
-                "requirements": {},
-                "has_jd": False,
-                "public_job_url": f"{base_url}/job?id={created_job.id}",
-            }
-            job_created = True
-            status_before = None
-            # A chat that started with small talk takes the name of its job.
-            if len(prior_msgs) > 0:
-                conv.title = f"{created_job.title} Hiring"
-
-        requirements_updated = False
-        if (
-            not answering
-            and conv.job_id is not None
-            and agent_result.should_update_requirements
-            and agent_result.proposed_requirements is not None
-        ):
-            pr = agent_result.proposed_requirements
-            current = (job_context or {}).get("requirements") or {}
-            job_location = str((job_context or {}).get("location") or "")
-            stated = pr.model_dump(exclude={"change_note"})
-            # Only values the model actually filled replace what is already saved.
-            merged = {
-                **current,
-                **{k: v for k, v in stated.items() if v not in (None, "", [])},
-            }
-            merged.setdefault("location", job_location)
-            await self._job_service.update_requirements(
-                actor=self._actor,
-                job_id=conv.job_id,
-                requirements=RequirementsPayload(**merged),
-            )
-            new_location = pr.location.strip()
-            if (
-                new_location
-                and new_location.lower() != job_location.lower()
-                and new_location.lower() in message_text.lower()
-            ):
-                await self._job_service.update_job(
-                    self._actor, conv.job_id, JobUpdateRequest(location=new_location)
-                )
-            requirements_updated = True
-
-        jd_drafted = False
-        reply_text = agent_result.assistant_reply
-        if claims_an_action(reply_text, answering=answering):
-            reply_text = DID_NOT_DO_THAT
-        if (
-            not answering
-            and conv.job_id is not None
-            and agent_result.should_generate_jd
-            and agent_result.proposed_jd_markdown
-        ):
-            jd_title = agent_result.proposed_jd_title or (job_context or {}).get("title", "JD")
-            await self._job_service.upsert_latest_jd(
-                actor=self._actor,
-                job_id=conv.job_id,
-                title=jd_title,
-                content_markdown=agent_result.proposed_jd_markdown,
-            )
-            jd_drafted = True
-            reply_text = (
-                f"{reply_text}\n\n"
-                f"--- Latest Job Description Draft: {jd_title} ---\n\n"
-                f"{agent_result.proposed_jd_markdown}"
-            )
-
-        published = False
-        wants_publish = demands_publish(message_text) or (
-            agent_result.should_publish_job and allows_publish(message_text)
-        )
-        new_status = agent_result.desired_job_status
-        if not new_status or not allows_status(message_text, new_status):
-            new_status = None
-
-        # Outcomes of actions are reported from what was done, not from the model's text.
-        if wants_publish and skips_review(message_text):
-            reply_text = (
-                "Not published. A job goes live only after you have reviewed its "
-                "description. Read the draft, then reply 'Approve and publish'."
-            )
-        elif conv.job_id is not None and wants_publish:
-            # Human approval needs a draft the recruiter has already seen, so a
-            # description written in this same turn is never published.
-            if had_existing_jd and not jd_drafted:
-                await self._job_service.approve_jd_and_publish(
-                    actor=self._actor,
-                    job_id=conv.job_id,
-                    publish_now=True,
-                )
-                published = True
-                reply_text = "Job Description approved and published to the Career Portal."
-            else:
-                reply_text = (
-                    f"{reply_text}\n\nNot published yet. Please review the drafted Job "
-                    "Description, then reply 'Approve and publish'."
-                )
-        elif conv.job_id is not None and new_status:
-            await self._job_service.update_job(
-                self._actor, conv.job_id, JobUpdateRequest(status=new_status)
-            )
-            reply_text = f"Done. The job status is now '{new_status}'."
-        elif conv.job_id is not None and asks_to_pause(message_text):
-            reply_text = "Jobs cannot be paused. You can close this job and reopen it later."
-
-        current_status: str | None = None
-        job_url: str | None = None
-        if conv.job_id is not None:
-            current_detail = await self._job_service.get_job_detail(conv.job_id)
-            current_status = current_detail.status
-            if status_before == "published" and current_status == "pending_approval":
-                reply_text = (
-                    f"{reply_text}\n\nNote: this job is now offline. Candidates will not see "
-                    "it until you approve the updated description ('Approve and publish')."
-                )
-            if current_status == "published":
-                base_url = self._settings.public_portal_base_url.rstrip("/")
-                job_url = f"{base_url}/job?id={conv.job_id}"
-                # Shown when the job goes live or when asked for, not under every reply.
-                if published or status_before != "published" or asks_for_link(message_text):
-                    if job_url not in reply_text:
-                        reply_text = f"{reply_text}\n\nJob Link: {job_url}"
-                else:
-                    reply_text = without_job_link(reply_text, job_url) or "Done."
+        reply_text = job_outcome.reply_text
 
         sending = asks_to_send(message_text) and not is_draft_request(message_text)
         extra: dict = {}
         if outcome is not None:
             # What was done is reported by the function, not by the model; drafts are kept.
+            # Its answer is also kept when the same message asked something.
             wording = is_draft_request(message_text)
-            reply_text = f"{reply_text}\n\n{outcome.text}" if wording else outcome.text
-            if sending:
-                reply_text += (
-                    "\n\nNo email was sent: sending arrives in Version 3. Say *draft the "
-                    "emails* and I will write them."
-                )
+            answered = asks_something(message_text) and (
+                bool(outcome.pending_status) or has_several_parts(message_text)
+            )
+            keep = (wording or answered) and reply_text not in ("", DID_NOT_DO_THAT)
+            reply_text = f"{reply_text}\n\n{outcome.text}" if keep else outcome.text
+            if sending and not outcome.pending_status:
+                reply_text += "\n\nNo email was sent."
             if outcome.pending_status:
                 extra["pending_status"] = outcome.pending_status
             if outcome.download:
@@ -568,10 +400,10 @@ class AssistantService:
             metadata_json={
                 **extra,
                 "retrieved_jobs": retrieved,
-                "requirements_updated": requirements_updated,
-                "jd_drafted": jd_drafted,
-                "published": published,
-                "job_created": job_created,
+                "requirements_updated": job_outcome.requirements_updated,
+                "jd_drafted": job_outcome.jd_drafted,
+                "published": job_outcome.published,
+                "job_created": job_outcome.job_created,
                 # Marks the reply for removal if a named candidate's data is erased.
                 "applicant_data": outcome is not None or any(
                     a["name"].lower() in reply_text.lower() for a in workspace["applicants"]
@@ -581,7 +413,7 @@ class AssistantService:
         self._msg_repo.add_scoped(assistant_msg)
         conv.context_summary = {
             "last_retrieved_job_ids": [r["job_id"] for r in retrieved],
-            "requirements_updated": requirements_updated,
+            "requirements_updated": job_outcome.requirements_updated,
         }
         await self._session.flush()
 
@@ -590,7 +422,7 @@ class AssistantService:
             conversation_title=conv.title,
             langgraph_thread_id=conv.langgraph_thread_id,
             job_id=conv.job_id,
-            job_created=job_created,
+            job_created=job_outcome.job_created,
             user_message=AssistantMessageResponse(
                 id=user_msg.id,
                 role=user_msg.role,
@@ -606,9 +438,9 @@ class AssistantService:
                 created_at=assistant_msg.created_at,
             ),
             retrieved_previous_jobs=retrieved,
-            requirements_updated=requirements_updated,
-            jd_drafted=jd_drafted,
-            published=published,
-            job_status=current_status,
-            job_url=job_url,
+            requirements_updated=job_outcome.requirements_updated,
+            jd_drafted=job_outcome.jd_drafted,
+            published=job_outcome.published,
+            job_status=job_outcome.status,
+            job_url=job_outcome.url,
         )

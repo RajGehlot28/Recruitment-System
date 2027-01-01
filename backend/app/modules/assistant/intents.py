@@ -78,20 +78,21 @@ _QUESTION = (
 )
 
 CANNOT_SEND = (
-    "Nothing was sent, and nothing was changed. I cannot send email yet: that is planned for "
-    "Version 3. Ask me to draft the email and copy it into your own, or use **Messages** on "
-    "the HR jobs page."
+    "Nothing was sent, and nothing was changed. To send an email, name the applicant and say "
+    "what it should say; I will show it to you to Confirm first."
 )
 DID_NOT_DO_THAT = (
-    "I did not do that. I cannot send email or schedule interviews yet, and an application "
-    "status changes only when you ask, for example *shortlist* followed by the name, and then "
-    "press Confirm."
+    "I did not do that. Emails, interviews, offers and status changes happen only after you "
+    "ask for them, check what I show you and press Confirm."
 )
 
 
 def asks_to_send(message: str) -> bool:
     text = message.lower()
     if re.search(_JOB_WRITING, text) or (is_draft_request(text) and "send" not in text):
+        return False
+    # "Any email replies?" asks about mail received.
+    if re.search(r"\brepl(y|ies|ied)\b", text) and "send" not in text:
         return False
     return bool(re.search(_SEND, text))
 
@@ -110,6 +111,34 @@ def is_draft_request(message: str) -> bool:
 def is_question(message: str) -> bool:
     """A question is answered and never changes anything."""
     return bool(re.match(_QUESTION, message.lower()))
+
+
+def _sentences(message: str) -> list[str]:
+    return [part for part in re.split(r"(?<=[.?!;])\s+|\n+", message.strip()) if part]
+
+
+def only_asks(message: str) -> bool:
+    """Every sentence is a question, so nothing may change."""
+    return all(is_question(part) for part in _sentences(message))
+
+
+def has_several_parts(message: str) -> bool:
+    return len(_sentences(message)) > 1
+
+
+def asks_about_replies(message: str) -> bool:
+    """Whether an applicant wrote back. Only the mailbox knows that."""
+    text = message.lower()
+    if re.search(r"\b(send|draft|write|create|schedule|book|offer|compose)\b", text):
+        return False
+    return bool(
+        re.search(r"\b(replied|replies|responded|responses?)\b", text)
+        or re.search(r"\b(did|has|have|any|check)\b.*\b(reply|respond)\b", text)
+    )
+
+
+def asks_something(message: str) -> bool:
+    return "?" in message or any(is_question(part) for part in _sentences(message))
 
 
 def claims_an_action(reply: str, *, answering: bool = False) -> bool:

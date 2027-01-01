@@ -154,6 +154,29 @@ Making the evaluation itself trustworthy:
 
 Time: all of the above 2–3 weeks part-time; minimum (filter function, pronouns, name checks) about 1 week. Owners: Backend & Cloud for the functions and judge, Full-Stack for the questions and checks. With no QA person, a team member who did not write a question reviews its expected answer.
 
+#### Status (31 December 2026)
+
+Built and tested offline and in the browser: interviews (booking, candidate-chosen times, rounds, reschedule, cancel, clash check), interviewer workspace with feedback and summary, offers, messages sent once after approval, unsubscribe link and bounced-address status, final report, spreadsheet sync with requested changes, analytics, recruiter notes, templates, candidate question box, interview kits, web research (cached for a day, with a daily limit and check date), hybrid resume search with quoted evidence, and a bounded multi-step chat loop. Changes made from chat happen only after Confirm. Job actions have their own module (`assistant/job_actions.py`); the model still signals them through fields rather than functions.
+
+Verified with live accounts: sending email, reading a reply and creating and deleting a Zoom meeting. Google Calendar and Sheets sign in, but their entries have not been checked end to end. Web research needs a Gemini plan that includes web search. Without an account configured, emails are recorded but not delivered, the sheet is a CSV file and meeting links are typed by hand.
+
+Version 3 run of the 50-question golden set (1 January 2027, one run, synthetic data, hand-checked): 90% fully correct, 95% weighted, reasoning 86% (12/14), actions 7/7. The questions do not cover the Version 3 functions.
+
+Email replies: the recruiter can ask the chatbot what applicants answered. It reads the mail account over IMAP without marking anything read, opens only messages sent from an applicant's address in the last 60 days, shows the candidate's own words with a summary, and takes no action from them. A sender address can be forged, so the recruiter checks before booking. Asked to book the time the candidate chose, it matches the reply against the offered times only and waits for Confirm. Interview emails carry an "Add to Google Calendar" button instead of an attached file; an entry someone saved does not move when the interview is rescheduled. Asking for several times on an offer that is not booked yet sends a new offer.
+
+Still open:
+
+| Item | Time, part-time | Owner |
+|---|---|---|
+| Check Google Calendar and Sheets entries end to end; web search access | 2 days | Backend & Cloud |
+| Real-model checks of resume search and the multi-step loop | 2 days | Backend & Cloud |
+| Bounces reported later by the mail server (needs mailbox access; only immediate refusals are recorded) | 3-5 days | Backend & Cloud |
+| Streaming replies (the model answers in one structured block today) | 1 week | Backend & Cloud, Frontend |
+| Unseen question set, three-run range, pinned judge model, questions for the new functions | 1 week | Full-Stack |
+| Security review of the new pages and endpoints | 3 days | Whole team (no security specialist) |
+
+All open items: about 4-5 weeks part-time. The minimum before real use is the live services and the security review.
+
 - **Features:**
   - Interview questions, rubrics, assessments, coding/technical assignments.
   - Self-scheduling + **Google Calendar** + **Zoom** integration, availability, multiple rounds, rescheduling/cancellation; when `recruiter` schedules/confirms an interview, **both candidate and interviewer automatically receive email notifications** (human approval on schedule/confirm).
