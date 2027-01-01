@@ -35,6 +35,15 @@ WITHDRAWABLE = frozenset(
     }
 )
 
+SHORTLIST_STATUSES = (
+    "shortlisted",
+    "interview_scheduled",
+    "under_evaluation",
+    "selected",
+    "offered",
+    "hired",
+)
+
 
 def label(status: str) -> str:
     return status.replace("_", " ")

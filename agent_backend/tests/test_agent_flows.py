@@ -2,8 +2,10 @@ from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 
 from agent_app.config import AgentSettings, get_agent_settings
+from agent_app.flows.hr_assistant_flow import AssistantDecision
 from agent_app.llm import GeminiAgentLLMProvider, MockAgentLLMProvider
 from agent_app.main import create_agent_app, get_agent_llm
 
@@ -76,3 +78,13 @@ def test_agent_gemini_requires_api_key() -> None:
             api_key="",
             chat_model="gemini-3.5-flash-lite",
         )
+
+
+def test_assistant_can_only_propose_allowlisted_actions() -> None:
+    """Whatever a model or a pasted document says, nothing else can be requested."""
+    with pytest.raises(ValidationError):
+        AssistantDecision(assistant_reply="ok", desired_job_status="published")
+    decision = AssistantDecision.model_validate(
+        {"assistant_reply": "ok", "delete_candidates": True, "send_email": True}
+    )
+    assert not hasattr(decision, "delete_candidates") and not hasattr(decision, "send_email")

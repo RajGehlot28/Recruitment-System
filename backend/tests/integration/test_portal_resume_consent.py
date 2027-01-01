@@ -65,7 +65,6 @@ async def test_candidate_portal_latest_resume_application_and_consent(
         json={
             "job_id": job_id,
             "consent_application_processing": True,
-            "consent_future_recruitment": False,
         },
     )
     assert no_phone_or_resume.status_code == 400
@@ -123,7 +122,6 @@ async def test_candidate_portal_latest_resume_application_and_consent(
         json={
             "job_id": job_id,
             "consent_application_processing": False,
-            "consent_future_recruitment": False,
         },
     )
     assert no_consent.status_code == 400
@@ -141,7 +139,6 @@ async def test_candidate_portal_latest_resume_application_and_consent(
             "linkedin_url": "https://linkedin.com/in/rajgehlot",
             "cover_note": "Excited to build HireFlow!",
             "consent_application_processing": True,
-            "consent_future_recruitment": True,
         },
     )
     assert apply_resp.status_code == 201
@@ -155,23 +152,14 @@ async def test_candidate_portal_latest_resume_application_and_consent(
         json={
             "job_id": job_id,
             "consent_application_processing": True,
-            "consent_future_recruitment": False,
         },
     )
     assert dup_resp.status_code == 400
 
-    # Candidate tracks application and withdraws future_recruitment consent
+    # Candidate tracks the application
     tracked = await client.get("/api/v1/candidate/applications")
     assert tracked.status_code == 200
     assert len(tracked.json()) == 1
-
-    withdrawn = await client.post(
-        "/api/v1/candidate/consents/future-recruitment",
-        json={"granted": False},
-    )
-    assert withdrawn.status_code == 200
-    assert withdrawn.json()["granted"] is False
-    assert withdrawn.json()["withdrawn_at"] is not None
 
     # Admin inspects job applicants and updates status
     await client.post("/api/v1/auth/logout")
@@ -187,7 +175,6 @@ async def test_candidate_portal_latest_resume_application_and_consent(
         applicants.json()[0]["applicant_snapshot"]["linkedin_url"]
         == "https://linkedin.com/in/rajgehlot"
     )
-    assert applicants.json()[0]["future_recruitment_consent"] is False
     app_id = applicants.json()[0]["id"]
 
     status_upd = await client.patch(

@@ -11,24 +11,68 @@ from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError
 from app.core.agent_client import AgentError
 from app.core.config import get_settings
 from app.core.memo import clear_all_caches, clear_data_caches
+from app.core.providers import build_storage_provider
 from app.core.security import Argon2PasswordHasher
 from app.db.seed import seed_default_organization_and_admin
 from app.db.session import get_session_factory, init_engine, keep_pool_warm, warm_pool
 from app.modules.applications.router import router as applications_router
 from app.modules.assistant.router import router as assistant_router
 from app.modules.auth.router import router as auth_router
+from app.modules.communications.router import router as communications_router
+from app.modules.evaluation.router import router as evaluation_router
+from app.modules.hiring.router import router as hiring_router
+from app.modules.integrations.email import build_email_sender
+from app.modules.interviews.router import router as interviews_router
 from app.modules.jobs.router import router as jobs_router
+from app.modules.matching.router import router as matching_router
+from app.modules.messaging.service import retry_failed
+from app.modules.messaging.unsubscribe import unsubscribe_links
+from app.modules.offers.router import router as offers_router
+from app.modules.offers.service import expire_offers
 from app.modules.organizations.router import router as organizations_router
+from app.modules.reports.router import router as reports_router
+from app.modules.talent.router import router as talent_router
+from app.modules.talent.service import erase_inactive_candidates
 from app.modules.users.router import router as users_router
 
 logger = logging.getLogger("hireflow.api")
+
+
+async def maintenance(settings) -> None:
+    """Every 15 minutes: retry failed emails and close offers that ran out."""
+    while True:
+        try:
+            factory = get_session_factory()
+            await retry_failed(
+                factory, build_email_sender(settings), unsubscribe_links(settings)
+            )
+            if await expire_offers(factory):
+                clear_data_caches()
+        except Exception:
+            logger.exception("Scheduled maintenance failed")
+        await asyncio.sleep(15 * 60)
+
+
+async def erase_inactive_daily(settings) -> None:
+    """Erase candidates inactive for a year, at startup and then once a day."""
+    while True:
+        try:
+            erased = await erase_inactive_candidates(
+                get_session_factory(), build_storage_provider(settings)
+            )
+            if erased:
+                clear_data_caches()
+                logger.info("Erased %d inactive candidate(s)", erased)
+        except Exception:
+            logger.exception("Inactive candidate cleanup failed")
+        await asyncio.sleep(24 * 60 * 60)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
     init_engine(settings)
-    keepalive = None
+    background: list[asyncio.Task] = []
     if settings.app_env != "test":
         factory = get_session_factory()
         try:
@@ -43,10 +87,14 @@ async def lifespan(app: FastAPI):
             # Allow app startup even if DB isn't migrated yet during build/health probes
             logger.exception("Startup seeding skipped")
         await warm_pool()
-        keepalive = asyncio.create_task(keep_pool_warm())
+        background = [
+            asyncio.create_task(keep_pool_warm()),
+            asyncio.create_task(erase_inactive_daily(settings)),
+            asyncio.create_task(maintenance(settings)),
+        ]
     yield
-    if keepalive is not None:
-        keepalive.cancel()
+    for task in background:
+        task.cancel()
 
 
 def create_app() -> FastAPI:
@@ -109,6 +157,14 @@ def create_app() -> FastAPI:
     app.include_router(jobs_router)
     app.include_router(assistant_router)
     app.include_router(applications_router)
+    app.include_router(matching_router)
+    app.include_router(reports_router)
+    app.include_router(talent_router)
+    app.include_router(communications_router)
+    app.include_router(evaluation_router)
+    app.include_router(interviews_router)
+    app.include_router(offers_router)
+    app.include_router(hiring_router)
     return app
 
 

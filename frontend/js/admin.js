@@ -5,7 +5,6 @@
     escapeHtml,
     showAlert,
     runSingleFlight,
-    statusText,
     confirmDialog,
     loaderHtml,
     requireSession,
@@ -16,7 +15,6 @@
   const alertEl = $("admin-alert");
   const statsEl = $("admin-stats");
   const usersEl = $("users-list");
-  const recentAppsEl = $("recent-apps");
 
   function renderOverview(overview) {
     const kpis = [
@@ -38,18 +36,6 @@
         </div>`
       )
       .join("");
-
-    recentAppsEl.innerHTML = overview.recent_applications.length
-      ? overview.recent_applications
-          .map(
-            (a) => `
-            <div class="applicant">
-              <span><strong>${escapeHtml(a.candidate_name)}</strong> &rarr; ${escapeHtml(a.job_title)}</span>
-              <span class="pill status-${escapeHtml(a.status)}">${escapeHtml(statusText(a.status))}</span>
-            </div>`
-          )
-          .join("")
-      : `<p class="muted">No applications yet.</p>`;
   }
 
   function renderUsers(users) {
@@ -74,12 +60,6 @@
       .join("");
   }
 
-  function renderSettings(settings) {
-    const branding = settings.branding || {};
-    $("fixed-company-name").textContent = branding.company_name || "HireFlow";
-    $("fixed-brand-color").textContent = branding.primary_color || "#0F766E";
-  }
-
   function section(path, render, target) {
     return load(path, render, {
       onMiss: () => {
@@ -94,7 +74,6 @@
   function loadAll() {
     void section("/api/v1/admin/overview", renderOverview, statsEl);
     void section("/api/v1/admin/users", renderUsers, usersEl);
-    void section("/api/v1/admin/settings", renderSettings, null);
   }
 
   usersEl.addEventListener("click", async (e) => {

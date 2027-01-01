@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HireFlow — Candidates</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="auth-gate" class="auth-center">
+    <p class="muted">Verifying session...</p>
+  </div>
+  <div id="protected-shell" class="hidden">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1 style="margin:0;font-size:18px;">Candidates</h1>
+        <p id="talent-identity" class="muted" style="margin:0;">Loading...</p>
+      </div>
+      <nav class="nav">
+        <a href="/hr" style="color:var(--primary-color);font-weight:600;">HR Workspace</a>
+        <button id="talent-logout" type="button" class="btn btn-outline">Sign Out</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container stack">
+    <div id="talent-alert" class="alert hidden"></div>
+    <form id="talent-search" class="row" role="search">
+      <input id="talent-query" class="input" type="search" maxlength="100" placeholder="Search by name, email, skill, location or job" aria-label="Search candidates" style="flex:1;" />
+      <button id="talent-search-btn" type="submit" class="btn">Search</button>
+    </form>
+    <p id="talent-count" class="muted" style="margin:0;"></p>
+    <div id="talent-list" class="stack"></div>
+  </main>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/talent.js"></script>
+</body>
+</html>

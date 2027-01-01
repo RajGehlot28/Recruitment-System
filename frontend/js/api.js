@@ -192,16 +192,17 @@
       .forEach((line) => {
         const heading = line.match(/^\s*(#{1,6})\s+(.*)$/);
         const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
-        const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
-        const item = bullet || numbered;
-        if (item) {
+        const numbered = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
+        const item = bullet ? bullet[1] : numbered && numbered[2];
+        if (bullet || numbered) {
           const tag = bullet ? "ul" : "ol";
           if (listTag !== tag) {
             closeList();
-            out.push(`<${tag}>`);
+            // A numbered list broken by bullet points carries on from its own number.
+              out.push(numbered ? `<ol start="${Number(numbered[1])}">` : "<ul>");
             listTag = tag;
           }
-          out.push(`<li>${inlineMarkdown(escapeHtml(item[1]))}</li>`);
+          out.push(`<li>${inlineMarkdown(escapeHtml(item))}</li>`);
           return;
         }
         closeList();
@@ -291,7 +292,8 @@
     let started = false;
     const reveal = (user) => {
       if (!allow(user)) {
-        window.location.replace(redirect);
+        // An admin who opens a page that is not theirs goes back to the admin page.
+        window.location.replace(user.roles.includes("admin") ? "/admin" : redirect);
         return;
       }
       gate.classList.add("hidden");

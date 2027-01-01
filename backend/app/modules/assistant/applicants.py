@@ -1,63 +1,33 @@
-"""Applicant questions and status changes asked in the chat.
-
-These are answered from the database rather than by the model, so counts and names
-are always real, no applicant data is sent to the AI provider, and text inside a
-resume cannot trigger an action.
+"""Matching the recruiter's words to applicants, and wording the replies about them.
 """
 
 import re
 from dataclasses import dataclass
 
 from app.modules.applications.schemas import RecruiterApplicationResponse
-from app.modules.applications.status import is_final, label, next_statuses, refusal
-
-_ASK = (
-    r"\b(how (many|much)|show|list|see|view|who|which|any|get|give|find|check|count|"
-    r"number of|pick|rank|compare|what about)\b"
+from app.modules.applications.status import (
+    is_final,
+    label,
+    next_statuses,
+    refusal,
 )
-_SUBJECT = r"\b(applications?|applicants?|candidates?|resumes?|cvs?|applied)\b"
-_NOT_ABOUT_APPLICANTS = r"\b(create|draft|job description|requirements?|should|must|need to)\b"
-_RANKING = r"\b(best|top|strongest|rank|compare|suitable|most qualified)\b"
-_NEGATED = r"\b(don'?t|do not|not|never|should i|can i|could i|why)\b"
+from app.modules.matching.schemas import RankingResponse
+from app.modules.matching.service import CLOSED_STATUSES
 
-_STATUS_WORDS = {
-    "under review": "under_review",
-    "review": "under_review",
-    "under evaluation": "under_evaluation",
-    "evaluation": "under_evaluation",
-    "selected": "selected",
-    "offer declined": "offer_declined",
-    "revoked": "revoked",
-    "withdrawn": "withdrawn",
-    "shortlisted": "shortlisted",
-    "shortlist": "shortlisted",
-    "interview scheduled": "interview_scheduled",
-    "interview": "interview_scheduled",
-    "offered": "offered",
-    "offer": "offered",
-    "hired": "hired",
-    "rejected": "rejected",
-    "submitted": "submitted",
-}
-_DIRECT_VERBS = {
-    "shortlist": "shortlisted",
-    "reject": "rejected",
-    "hire": "hired",
-    "select": "selected",
-    "revoke": "revoked",
-    "withdraw": "withdrawn",
-}
-_MOVE = (
-    r"\b(move|change|set|mark|update|put)\b.*?\b(to|as|in|into)\s+("
-    + "|".join(sorted(_STATUS_WORDS, key=len, reverse=True))
-    + r")\b"
+_PLAIN_LIST = (
+    r"(please\s+)?((can|could) you\s+)?"
+    r"(((show|list|see|view|give|get)(\s+me)?|how (many|much))\s+((all|the|of the)\s+)*"
+    r"(applications?|applicants?|candidates?|people applied|people have applied|resumes?|cvs?)"
+    r"(\s+(are there|(does|do) (we|this job|this role) have|did we (get|receive)|"
+    r"we (got|have|received)|"
+    r"(have )?applied))?|who (has )?applied)"
+    r"(\s+(for|to)\s+[\w /+-]+?)?\s*[?.!]*$"
 )
-
-
 @dataclass(frozen=True)
 class Reply:
     text: str
-    pending_status: dict[str, str] | None = None
+    pending_status: list[dict[str, str]] | None = None
+    download: dict[str, str] | None = None
 
 
 def _clean(value: str) -> str:
@@ -65,64 +35,68 @@ def _clean(value: str) -> str:
     return re.sub(r"[*`\[\]\r\n#<>]+", " ", value).strip()[:80]
 
 
-def is_report_request(message: str) -> bool:
-    text = message.lower()
-    return bool(
-        re.search(r"\breport\b", text)
-        and re.search(r"\b(generate|make|create|give|get|show|prepare|final|download)\b", text)
-    )
+def is_list_request(message: str) -> bool:
+    """A plain "show or count the applicants", answered straight from the database.
+
+    Anything more specific goes to the model, which reads the same records.
+    """
+    return bool(re.match(_PLAIN_LIST, message.strip().lower()))
 
 
-def is_ranking_request(message: str) -> bool:
-    text = message.lower()
-    return bool(
-        re.search(_RANKING, text) and re.search(_SUBJECT, text) and re.search(_ASK, text)
-    )
+def _mentioned(phrase: str, text: str) -> bool:
+    return bool(phrase) and bool(re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text))
 
 
-def is_applicant_question(message: str) -> bool:
-    text = message.lower()
-    return bool(
-        re.search(_ASK, text)
-        and re.search(_SUBJECT, text)
-        and not re.search(_NOT_ABOUT_APPLICANTS, text)
-    )
-
-
-def requested_status(message: str) -> str | None:
-    text = message.lower().replace("\u2019", "'").strip()
-    if text.endswith("?") or re.search(_NEGATED, text):
-        return None
-    moved = re.search(_MOVE, text)
-    if moved:
-        return _STATUS_WORDS[moved.group(3)]
-    for verb, status in _DIRECT_VERBS.items():
-        if re.search(rf"\b{verb}\b", text):
-            return status
-    return None
+def named_applicants(
+    message: str, applicants: list[RecruiterApplicationResponse]
+) -> list[RecruiterApplicationResponse]:
+    """Everyone the text names: by email, else by full name and any other first names."""
+    text = " ".join(message.lower().split())
+    by_email = [a for a in applicants if _mentioned(str(a.candidate_email).lower(), text)]
+    if by_email:
+        return by_email
+    names = {a.id: " ".join(a.candidate_name.lower().split()) for a in applicants}
+    full = [a for a in applicants if _mentioned(names[a.id], text)]
+    # "Ann Lee" must not also count as an applicant called "Ann".
+    full = [
+        a for a in full
+        if not any(names[a.id] != names[o.id] and names[a.id] in names[o.id] for o in full)
+    ]
+    for applicant in full:
+        text = text.replace(names[applicant.id], " ")
+    return full + [
+        a for a in applicants if a not in full and _mentioned(names[a.id].split()[0], text)
+    ]
 
 
 def match_applicants(
     message: str, applicants: list[RecruiterApplicationResponse]
 ) -> list[RecruiterApplicationResponse]:
-    """Applicants the message refers to: full name first, then first name."""
-    text = " ".join(message.lower().split())
-
-    def mentioned(phrase: str) -> bool:
-        return bool(phrase) and bool(re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text))
-
-    by_email = [a for a in applicants if mentioned(str(a.candidate_email).lower())]
-    if by_email:
-        return by_email
-    full = [a for a in applicants if mentioned(" ".join(a.candidate_name.lower().split()))]
-    if full:
-        longest = max(len(a.candidate_name) for a in full)
-        return [a for a in full if len(a.candidate_name) == longest]
-    first = [a for a in applicants if mentioned(a.candidate_name.lower().split()[0])]
-    if first:
-        return first
+    """Applicants the message refers to, or all of them for a bare "this candidate"."""
+    named = named_applicants(message, applicants)
+    if named:
+        return named
+    text = message.lower()
     refers_to_one = re.search(r"\b(this|the) (candidate|applicant)\b|\b(him|her|them)\b", text)
     return list(applicants) if refers_to_one else []
+
+
+def referred_applicants(
+    message: str, applicants: list[RecruiterApplicationResponse], earlier: list[str]
+) -> list[RecruiterApplicationResponse]:
+    """Who "them", "both" or "her" means: the people last named in the conversation."""
+    text = message.lower()
+    several = re.search(r"\b(them|both|these|those|their)\b", text)
+    one = re.search(r"\b(him|her|his|this (candidate|applicant))\b", text)
+    if not (several or one):
+        return []
+    for content in reversed(earlier):
+        named = named_applicants(content, applicants)
+        if several and len(named) >= 2:
+            return [] if "both" in text and len(named) != 2 else named
+        if not several and len(named) == 1:
+            return named
+    return list(applicants) if len(applicants) == 1 else []
 
 
 def describe_applicants(job_title: str, applicants: list[RecruiterApplicationResponse]) -> str:
@@ -146,35 +120,98 @@ def describe_applicants(job_title: str, applicants: list[RecruiterApplicationRes
     return "\n".join(lines)
 
 
+def describe_ranking(
+    view: RankingResponse,
+    applicants: list[RecruiterApplicationResponse],
+    count: int | None = None,
+) -> str:
+    ranked = [c for c in view.candidates if c.state == "assessed"]
+    closed = [a for a in applicants if a.status in CLOSED_STATUSES]
+    left_out = ""
+    if closed:
+        reasons = ", ".join(sorted({label(a.status) for a in closed}))
+        left_out = f"Not ranked: {len(closed)} closed application(s) ({reasons})."
+    if not view.candidates:
+        return f"**{view.job_title}** has no open applications to rank. {left_out}".strip()
+    emails = {a.id: str(a.candidate_email) for a in applicants}
+    names = [c.candidate_name.lower() for c in ranked]
+    lines = [f"**{view.job_title}**: applicants ranked against the job requirements.", ""]
+    if count and len(ranked) < count:
+        lines.insert(1, f"You asked for {count}, but only {len(ranked)} can be ranked.")
+    for match in ranked[: count or 5]:
+        same_name = names.count(match.candidate_name.lower()) > 1
+        email = f" ({emails.get(match.application_id, '')})" if same_name else ""
+        lines.append(
+            f"{match.rank}. **{_clean(match.candidate_name)}**{email}, {label(match.status)}: "
+            f"{match.score}% match, {match.must_met} of {match.must_total} must-haves"
+        )
+        for result in [r for r in match.results if r.verdict == "met"][:2]:
+            lines.append(f"- {_clean(result.text)}: \"{_clean(result.quote)}\"")
+        missing = [r.text for r in match.results if r.kind != "nice" and r.verdict != "met"]
+        if missing:
+            lines.append(f"- Not shown: {_clean(', '.join(missing[:5]))}")
+        if match.flags:
+            lines.append("- Warning: this resume contains text that tries to instruct the AI.")
+    if not ranked:
+        lines.append("No applicant could be assessed.")
+    skipped = sum(c.state == "no_resume" for c in view.candidates)
+    if skipped:
+        lines.append(f"\n{skipped} without a readable resume.")
+    if view.failed or view.remaining:
+        lines.append(f"\n{view.failed + view.remaining} still to assess; ask again to continue.")
+    if left_out:
+        lines.append(f"\n{left_out}")
+    lines.append("\nThis is a guide from resume text only. You make the decision.")
+    return "\n".join(lines)
+
+
+def ambiguous_names(message: str, matches: list[RecruiterApplicationResponse]) -> bool:
+    """Two matches the recruiter's words cannot tell apart."""
+    text = " ".join(message.lower().split())
+    names = [" ".join(a.candidate_name.lower().split()) for a in matches]
+    if len(set(names)) < len(names):
+        return True
+    firsts = [name.split()[0] for name in names]
+    return any(firsts.count(n.split()[0]) > 1 and not _mentioned(n, text) for n in names)
+
+
 def propose_status_change(
-    matches: list[RecruiterApplicationResponse], status: str
+    matches: list[RecruiterApplicationResponse], status: str, message: str = ""
 ) -> Reply:
-    if len(matches) > 1:
+    """Ask for confirmation of every change; refused ones are explained, not applied."""
+    if len(matches) > 1 and ambiguous_names(message, matches):
         names = "\n".join(
             f"- {_clean(a.candidate_name)} ({a.candidate_email}), {label(a.status)}"
             for a in matches[:10]
         )
         return Reply(f"Which applicant do you mean? Repeat with the full name or email.\n\n{names}")
 
-    applicant = matches[0]
-    name = _clean(applicant.candidate_name)
-    if applicant.status == status:
-        return Reply(f"{name} is already marked as {label(status)}.")
-    if status not in next_statuses(applicant.status):
-        return Reply(f"{name}: {refusal(applicant.status, status)}")
+    changes, notes = [], []
+    for applicant in matches[:10]:
+        name = _clean(applicant.candidate_name)
+        if applicant.status == status:
+            notes.append(f"{name} is already marked as {label(status)}.")
+        elif status not in next_statuses(applicant.status):
+            notes.append(f"{name}: {refusal(applicant.status, status)}")
+        else:
+            changes.append(
+                {
+                    "application_id": str(applicant.id),
+                    "name": name,
+                    "from": applicant.status,
+                    "to": status,
+                }
+            )
+    if not changes:
+        return Reply("\n".join(notes))
     warning = (
         f" {label(status).capitalize()} is final and cannot be undone." if is_final(status) else ""
     )
-    return Reply(
-        f"Change **{name}** from {label(applicant.status)} to **{label(status)}**?{warning}\n\n"
-        "Press Confirm to apply it.",
-        pending_status={
-            "application_id": str(applicant.id),
-            "name": name,
-            "from": applicant.status,
-            "to": status,
-        },
-    )
+    lines = [f"- **{c['name']}** from {label(c['from'])} to **{label(status)}**" for c in changes]
+    text = f"Make this change?{warning}\n\n" + "\n".join(lines) + "\n\nPress Confirm to apply it."
+    if notes:
+        text += "\n\n" + "\n".join(notes)
+    return Reply(text, pending_status=changes)
 
 
 def is_confirmation(message: str) -> bool:
