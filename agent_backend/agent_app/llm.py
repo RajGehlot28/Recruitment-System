@@ -10,7 +10,7 @@ from google.genai import errors as genai_errors
 from google.genai import types as genai_types
 from pydantic import BaseModel
 
-from agent_app import usage
+from agent_app import observability, usage
 from agent_app.config import AgentSettings
 
 TModel = TypeVar("TModel", bound=BaseModel)
@@ -70,7 +70,13 @@ class GeminiAgentLLMProvider(AgentLLMProvider):
             return self._client.models.embed_content(model=_EMBEDDING_MODEL, contents=texts)
 
         try:
-            resp = await asyncio.to_thread(_call)
+            with observability.generation("llm.Embedding") as span:
+                span.set_attribute("gen_ai.request.model", _EMBEDDING_MODEL)
+                observability.record_prompt_size(span, sum(len(t) for t in texts))
+                resp = await asyncio.to_thread(_call)
+                span.set_attribute(
+                    "langfuse.observation.output", f"{len(resp.embeddings or [])} vectors"
+                )
         except genai_errors.APIError as exc:
             logger.warning("Embeddings unavailable: %s", exc.code)
             return []
@@ -90,23 +96,35 @@ class GeminiAgentLLMProvider(AgentLLMProvider):
             last_exc: genai_errors.APIError | None = None
             for model_name in self._models():
                 try:
-                    return self._client.models.generate_content(
+                    found = self._client.models.generate_content(
                         model=model_name, contents=query, config=config
                     )
+                    return model_name, found
                 except genai_errors.APIError as exc:
                     if exc.code not in _RETRY_WITH_ANOTHER_MODEL:
                         raise
                     last_exc = exc
             raise last_exc
 
-        resp = await asyncio.to_thread(_call)
-        used = resp.usage_metadata
-        if used is not None:
-            usage.record(
-                used.prompt_token_count,
+        with observability.generation("llm.WebSearch") as span:
+            observability.record_text(span, "input", query)
+            try:
+                model_name, resp = await asyncio.to_thread(_call)
+            except genai_errors.APIError as exc:
+                span.set_attribute(
+                    "langfuse.observation.output",
+                    f"Search failed: the model API returned error {exc.code}.",
+                )
+                raise
+            used = resp.usage_metadata
+            prompt = (used.prompt_token_count or 0) if used else 0
+            completion = (
                 (used.candidates_token_count or 0)
-                + (getattr(used, "thoughts_token_count", None) or 0),
-            )
+                + (getattr(used, "thoughts_token_count", None) or 0)
+            ) if used else 0
+            usage.record(prompt, completion)
+            observability.record_model(span, model_name, prompt, completion)
+            observability.record_text(span, "output", resp.text or "")
         grounding = resp.candidates[0].grounding_metadata if resp.candidates else None
         sources = [
             (chunk.web.title or chunk.web.uri, chunk.web.uri)
@@ -157,7 +175,18 @@ class GeminiAgentLLMProvider(AgentLLMProvider):
                 raise last_exc
             return "{}"
 
-        raw = await asyncio.to_thread(_call)
+        with observability.generation(f"llm.{response_schema.__name__}") as span:
+            before = dict(usage.current() or {})
+            raw = await asyncio.to_thread(_call)
+            after = usage.current() or {}
+            observability.record_model(
+                span,
+                self.model_name,
+                after.get("prompt", 0) - before.get("prompt", 0),
+                after.get("completion", 0) - before.get("completion", 0),
+            )
+            observability.record_prompt_size(span, len(system_prompt) + len(user_prompt))
+            observability.record_text(span, "output", raw)
         return response_schema.model_validate_json(raw)
 
 
@@ -307,6 +336,10 @@ class MockAgentLLMProvider(AgentLLMProvider):
         if "feedback_summary" in fields:
             return response_schema.model_validate(
                 {"feedback_summary": "Offline summary of the interviewer's notes."}
+            )
+        if "relevance" in fields:
+            return response_schema.model_validate(
+                {"relevance": 1, "groundedness": 1, "context_sufficiency": 1, "reason": "mock"}
             )
         if "reply_summary" in fields:
             item = json.loads(user_prompt.split("<data>")[1].split("</data>")[0])

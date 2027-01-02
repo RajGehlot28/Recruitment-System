@@ -59,28 +59,29 @@ class AuthService:
             full_name=user.full_name,
             roles=roles,
         )
-        access = create_jwt_token(
-            subject=user.id,
-            organization_id=user.organization_id,
-            account_type="internal",
-            token_kind="access",
-            settings=self._settings,
+        return ctx, *await self.start_session(ctx)
+
+    async def start_session(self, ctx: UserContext) -> tuple[str, str]:
+        """Access and refresh tokens for someone whose identity is already established."""
+        access, refresh = (
+            create_jwt_token(
+                subject=ctx.user_id,
+                organization_id=ctx.organization_id,
+                account_type=ctx.account_type,
+                token_kind=kind,
+                settings=self._settings,
+            )
+            for kind in ("access", "refresh")
         )
-        refresh = create_jwt_token(
-            subject=user.id,
-            organization_id=user.organization_id,
-            account_type="internal",
-            token_kind="refresh",
-            settings=self._settings,
-        )
+        candidate = ctx.account_type == "candidate"
         await self._audit.log(
-            actor_type="internal",
-            actor_id=user.id,
-            action="auth.internal_login",
-            resource_type="user",
-            resource_id=str(user.id),
+            actor_type=ctx.account_type,
+            actor_id=ctx.user_id,
+            action=f"auth.{ctx.account_type}_login",
+            resource_type="candidate_account" if candidate else "user",
+            resource_id=str(ctx.user_id),
         )
-        return ctx, access, refresh
+        return access, refresh
 
     async def register_candidate(
         self,
@@ -194,25 +195,4 @@ class AuthService:
             full_name=account.full_name,
             roles=frozenset({Role.CANDIDATE}),
         )
-        access = create_jwt_token(
-            subject=account.id,
-            organization_id=account.organization_id,
-            account_type="candidate",
-            token_kind="access",
-            settings=self._settings,
-        )
-        refresh = create_jwt_token(
-            subject=account.id,
-            organization_id=account.organization_id,
-            account_type="candidate",
-            token_kind="refresh",
-            settings=self._settings,
-        )
-        await self._audit.log(
-            actor_type="candidate",
-            actor_id=account.id,
-            action="auth.candidate_login",
-            resource_type="candidate_account",
-            resource_id=str(account.id),
-        )
-        return ctx, access, refresh
+        return ctx, *await self.start_session(ctx)

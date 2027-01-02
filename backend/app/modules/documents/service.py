@@ -8,12 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.agent_client import AgentClient
 from app.core.config import Settings
 from app.core.interfaces import StorageProvider
+from app.core.prompt_guard import check_document
 from app.core.tenancy import TenantScope
 from app.db.models import Candidate, Document
 from app.db.repository import TenantScopedRepository
 from app.modules.audit.service import AuditService
 from app.modules.documents.parsers import parse_document_bytes, validate_resume_file
 from app.modules.matching.scoring import prepare_resume
+from app.modules.security.events import DOCUMENT_FLAGGED
 
 logger = logging.getLogger("hireflow.documents")
 
@@ -186,6 +188,17 @@ async def parse_resume(
         doc.structured_data = structured
         doc.parse_status = "failed" if error else "completed"
         doc.parse_error = error
+        attack = check_document(extracted_text or "")
+        if attack:
+            # Kept and processed as usual; the recruiter is told not to trust it blindly.
+            await AuditService(session, scope).log(
+                actor_type="system",
+                actor_id=None,
+                action=DOCUMENT_FLAGGED,
+                resource_type="document",
+                resource_id=str(document_id),
+                metadata={"kind": attack},
+            )
         if not error:
             candidate = await TenantScopedRepository(session, scope, Candidate).get_by_id(
                 doc.candidate_id

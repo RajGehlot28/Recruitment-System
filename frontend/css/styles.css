@@ -915,3 +915,15 @@ article.applicant:hover {
     margin-top: 0;
   }
 }
+
+/* Audit log */
+.filters {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-bottom: 16px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  margin-bottom: 16px;
+}

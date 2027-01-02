@@ -13,9 +13,9 @@ from tests.integration.test_v1_behaviour import ADMIN
 RUN = "/api/v1/admin/eval/runs/test-run"
 
 
-def test_golden_set_has_fifty_questions_with_answers_and_rubrics() -> None:
+def test_golden_set_has_eighty_questions_with_answers_and_rubrics() -> None:
     dataset = load_dataset()
-    assert len(dataset) == 50 and len({item["id"] for item in dataset}) == 50
+    assert len(dataset) == 80 and len({item["id"] for item in dataset}) == 80
     assert all(i["turns"] and i["expected_answer"] and i["grading_rubric"] for i in dataset)
 
 
@@ -50,7 +50,7 @@ async def test_run_score_and_review_without_touching_real_data(
 
     real_before = await applications()
     empty = (await client.get(RUN)).json()
-    assert empty["summary"]["evaluated_count"] == 0 and len(empty["items"]) == 50
+    assert empty["summary"]["evaluated_count"] == 0 and len(empty["items"]) == 80
 
     action = next(i for i in load_dataset() if i["query_type"] == "action")
     ran = await client.post(f"{RUN}/run-item", json={"item_id": action["id"]})

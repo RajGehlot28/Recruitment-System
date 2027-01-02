@@ -189,7 +189,16 @@ All open items: about 4-5 weeks part-time. The minimum before real use is the li
   - Candidate FAQ assistant (verified status access, approved knowledge retrieval, communication preferences).
   - Analytics (job performance, time-to-hire, interview conversion, offer acceptance, drop-off, bottlenecks), recruitment memory, reusable templates & evaluation criteria; Admin overview includes interviews & selected counts.
 
-### Version 4 — AWS Production Readiness *(Est. 4–6 weeks part-time)*
+### Version 4 — AWS Production Readiness *(Est. 16–20 weeks part-time for the full list; 9–11 for the minimum)*
+
+Agreed order (1 January 2027): Langfuse, then the live judge, then the AWS deployment last.
+
+- **Built:** tracing to Langfuse with tool calls, model calls and cost; a live answer judge; the audit log page (filters, CSV download, entries that PostgreSQL will not edit or delete); rate limits per address, on wrong passwords and on chat messages; prompt injection defences; tests for organization isolation; local checks for migration, restart, backup restore and load (`backend/ops/local_checks.py`); an 80 question evaluation.
+- **Dropped:** a separate threat monitoring page. Security events appear in the audit log.
+- **Still to do:** the AWS deployment. On AWS, also repeat the restart, backup restore and load checks, set request limits at the load balancer, and start the servers behind the proxy with `--proxy-headers` so limits see the visitor's address.
+- **Not covered:** alerts, session revocation on sign-out, and recruiter review of the 30 new expected answers.
+- **Limits:** request limits are counted per process. Injection detection matches patterns and can be got around; Confirm and fixed functions are the real safeguard. The load test ran on one machine with a mock model. The judge sees at most 30,000 characters of evidence.
+
 - **Features:**
   - AWS infra via Terraform: ECS Fargate, Multi-AZ RDS PostgreSQL, S3, SQS + DLQs, ElastiCache (rate limiting/ephemeral cache), ECR, CloudFront, Secrets Manager, CloudWatch, VPC, IAM; automated `dev`/`staging`/`production` CI/CD & migrations.
   - **Live Job Links Reminder:** Update `PUBLIC_PORTAL_BASE_URL` in production env / Secrets Manager from `http://localhost:3000` to the live CloudFront/custom domain URL (e.g., `https://careers.yourcompany.com`) so the chatbot shares live candidate-facing job links.

@@ -37,6 +37,15 @@ def source_records() -> str:
     return "\n".join(jobs + people)
 
 
+def chat_subject(item: dict) -> str:
+    title = next((j["title"] for j in load_fixtures()["jobs"] if j["key"] == item["job"]), None)
+    return (
+        f"THIS CHAT IS ABOUT THE {title} JOB; 'this job' means it."
+        if title
+        else "This chat is not about one particular job."
+    )
+
+
 def quality_issues(item: dict, replies: list[str]) -> list[str]:
     """Checks made in code. Either one means the answer cannot score full marks."""
     text = "\n".join(replies)
@@ -153,7 +162,8 @@ async def run_question(item: dict, agent: AgentClient, settings: Settings) -> di
                 "rubric": item["grading_rubric"],
                 "expected_facts": item["expected_facts"],
                 "records_changed": changes,
-                "source_records": source_records(),
+                # Without this the judge cannot know what "this job" means.
+                "source_records": f"{chat_subject(item)}\n{source_records()}",
             }
         )
     score, reason = grade.score, grade.reason

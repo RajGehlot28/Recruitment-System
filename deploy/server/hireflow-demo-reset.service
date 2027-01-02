@@ -1,0 +1,8 @@
+[Unit]
+Description=Reset the HireFlow demo to its made-up data
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/hireflow/app/deploy/server/demo_reset.sh

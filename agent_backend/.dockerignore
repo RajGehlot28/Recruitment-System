@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.egg-info/
+local_storage/
+.pytest_cache/
+.ruff_cache/
+*.log

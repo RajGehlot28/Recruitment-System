@@ -1,3 +1,4 @@
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
@@ -11,6 +12,7 @@ from app.api.deps import (
     get_current_user_context,
     get_password_hasher,
     get_public_tenant_scope,
+    get_security_recorder,
 )
 from app.core.config import Settings, get_settings
 from app.core.interfaces import PasswordHasher
@@ -25,6 +27,14 @@ from app.db.models import CandidateAccount, User
 from app.db.session import get_db_session
 from app.modules.auth.schemas import AuthUserResponse, CandidateRegisterRequest, LoginRequest
 from app.modules.auth.service import AuthService
+from app.modules.security.events import (
+    LOGIN_BLOCKED,
+    LOGIN_FAILED,
+    SecurityRecorder,
+    fingerprint,
+    hide_email,
+)
+from app.modules.security.limits import login_blocked
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -41,9 +51,43 @@ def _to_response(ctx: UserContext) -> AuthUserResponse:
     )
 
 
+async def _sign_in(
+    attempt: Callable[..., Awaitable],
+    body: LoginRequest,
+    request: Request,
+    session: AsyncSession,
+    scope: TenantScope,
+    settings: Settings,
+    recorder: SecurityRecorder,
+):
+    """The same guard for staff and candidates: count failures, then check the password."""
+    ip = request.client.host if request.client else "unknown"
+    event = {
+        "resource_type": "login",
+        "resource_id": fingerprint(body.email),
+        "metadata": {"email": hide_email(body.email), "ip": ip},
+    }
+    if await login_blocked(session, settings, scope.organization_id, body.email, ip):
+        await recorder.record(scope.organization_id, LOGIN_BLOCKED, **event)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed attempts. Please wait a few minutes and try again.",
+        )
+    result = await attempt(email=body.email, password=body.password)
+    if result is None:
+        await recorder.record(scope.organization_id, LOGIN_FAILED, **event)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+    return result
+
+
 @router.post("/login", response_model=AuthUserResponse)
 async def internal_login(
     body: LoginRequest,
+    request: Request,
+    recorder: Annotated[SecurityRecorder, Depends(get_security_recorder)],
     response: Response,
     session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],
     scope: Annotated[TenantScope, Depends(get_public_tenant_scope)],
@@ -51,13 +95,9 @@ async def internal_login(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthUserResponse:
     svc = AuthService(session, scope, hasher, settings)
-    result = await svc.authenticate_internal(email=body.email, password=body.password)
-    if result is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
-        )
-    ctx, access, refresh = result
+    ctx, access, refresh = await _sign_in(
+        svc.authenticate_internal, body, request, session, scope, settings, recorder
+    )
     set_auth_cookies(response, access_token=access, refresh_token=refresh, settings=settings)
     return _to_response(ctx)
 
@@ -93,6 +133,8 @@ async def candidate_register(
 @router.post("/candidate/login", response_model=AuthUserResponse)
 async def candidate_login(
     body: LoginRequest,
+    request: Request,
+    recorder: Annotated[SecurityRecorder, Depends(get_security_recorder)],
     response: Response,
     session: Annotated[AsyncSession, Depends(get_db_session, scope="function")],
     scope: Annotated[TenantScope, Depends(get_public_tenant_scope)],
@@ -100,13 +142,9 @@ async def candidate_login(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthUserResponse:
     svc = AuthService(session, scope, hasher, settings)
-    result = await svc.authenticate_candidate(email=body.email, password=body.password)
-    if result is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
-        )
-    ctx, access, refresh = result
+    ctx, access, refresh = await _sign_in(
+        svc.authenticate_candidate, body, request, session, scope, settings, recorder
+    )
     set_auth_cookies(response, access_token=access, refresh_token=refresh, settings=settings)
     return _to_response(ctx)
 
