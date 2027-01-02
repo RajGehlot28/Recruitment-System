@@ -1,0 +1,4 @@
+*.sh text eol=lf
+
+# Deployment files run on Linux
+deploy/** text eol=lf

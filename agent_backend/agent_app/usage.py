@@ -11,6 +11,10 @@ def start() -> dict[str, int]:
     return bucket
 
 
+def current() -> dict[str, int] | None:
+    return _usage.get()
+
+
 def record(prompt_tokens: int | None, completion_tokens: int | None) -> None:
     bucket = _usage.get()
     if bucket is not None:

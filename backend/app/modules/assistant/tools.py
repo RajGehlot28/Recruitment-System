@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import tracing
 from app.core.agent_client import AgentClient
 from app.core.config import Settings
 from app.core.tenancy import UserContext
@@ -182,6 +183,9 @@ _FUNCTIONS: dict[str, Callable[[ToolContext, Any, dict], Awaitable[Reply]]] = {
     "get_shortlist_report": get_shortlist_report,
 }
 CHANGES_DATA = frozenset({"change_application_status"}) | hiring_tools.CHANGES_DATA
+# Also refused in the demo: they reach a mailbox or the web, not the sample data.
+_NOT_IN_DEMO = CHANGES_DATA | {"read_replies", "research_web"}
+DEMO_REFUSAL = "This is a read-only demo, so nothing was changed, sent or looked up online."
 
 
 _ABOUT_PEOPLE = frozenset(
@@ -196,6 +200,8 @@ _ABOUT_PEOPLE = frozenset(
 
 async def _run_one(ctx: ToolContext, call: dict) -> Reply | None:
     name = str(call.get("name"))
+    if ctx.settings.demo_mode and name in _NOT_IN_DEMO:
+        return Reply(DEMO_REFUSAL)
     if name in ("filter_applicants", "search_resumes"):
         # "All jobs" when no job is named or open.
         search = hiring_tools.GENERAL_FUNCTIONS[name]
@@ -245,7 +251,11 @@ async def run_tools(ctx: ToolContext, calls: list[dict]) -> Reply | None:
     """Run the chosen functions and join their replies; None if there was nothing to run."""
     replies: list[Reply] = []
     for call in calls[:5]:
-        reply = await _run_one(ctx, call)
+        arguments = {key: value for key, value in call.items() if key != "name"}
+        with tracing.tool(str(call.get("name")), arguments) as span:
+            reply = await _run_one(ctx, call)
+            if reply is not None:
+                tracing.content(span, "langfuse.observation.output", reply.text)
         if reply is not None:
             replies.append(reply)
     return join_replies(replies)

@@ -28,6 +28,7 @@ class Reply:
     text: str
     pending_status: list[dict[str, str]] | None = None
     download: dict[str, str] | None = None
+    blocked: bool = False
 
 
 def _clean(value: str) -> str:

@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import show
+from app.core.prompt_guard import WITHHELD, check_document, withhold_instructions
 from app.core.tenancy import TenantScope
 from app.db.models import (
     Application,
@@ -133,8 +134,11 @@ async def load_workspace(
             )
         if index < MAX_RESUMES and document is not None and document.extracted_text:
             text = _CONTACT.sub("[contact removed]", document.extracted_text)
-            person["resume_text"] = text[:RESUME_CHARS]
-        applicants.append(person)
+            # The whole file is checked, not only the part the model would see.
+            suspicious = check_document(document.extracted_text)
+            person["resume_text"] = WITHHELD if suspicious else text[:RESUME_CHARS]
+        # Names, skills and other profile fields were also typed by the applicant.
+        applicants.append(withhold_instructions(person))
 
     return {
         "jobs": [

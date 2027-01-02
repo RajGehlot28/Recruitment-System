@@ -1,3 +1,5 @@
+import json
+from collections.abc import Awaitable, Callable
 from uuid import UUID, uuid4
 
 from sqlalchemy import exists, select
@@ -6,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.agent_client import AgentClient
 from app.core.clock import local_today
 from app.core.config import Settings, get_settings
+from app.core.masking import mask
+from app.core.prompt_guard import check_message
 from app.core.tenancy import UserContext
 from app.db.models import AssistantConversation, AssistantMessage
 from app.db.repository import TenantScopedRepository
@@ -42,6 +46,11 @@ from app.modules.assistant.tools import TOOLS, ToolContext
 from app.modules.assistant.workspace import load_workspace
 from app.modules.jobs.service import JobService
 
+BLOCKED_REPLY = (
+    "I can't do that. That message asks me to change my instructions or reveal protected "
+    "information, so nothing was run. Ask me about your jobs or applicants instead."
+)
+
 
 class AssistantService:
     """Persists HR assistant conversations & delegates LangGraph reasoning to Agent Backend."""
@@ -52,7 +61,9 @@ class AssistantService:
         actor: UserContext,
         agent: AgentClient,
         settings: Settings | None = None,
+        on_blocked: Callable[[str, str], Awaitable[None]] | None = None,
     ) -> None:
+        self._on_blocked = on_blocked  # told the kind of attack and the masked message
         self._session = session
         self._actor = actor
         self._agent = agent
@@ -62,6 +73,8 @@ class AssistantService:
         )
         self._msg_repo = TenantScopedRepository(session, actor.tenant_scope, AssistantMessage)
         self._job_service = JobService(session, actor.tenant_scope)
+        self.evidence = ""  # records the last model answer drew on
+        self.answered_by_functions = False  # code wrote the reply from the database
 
     async def create_conversation(self, body: ConversationCreateRequest) -> ConversationResponse:
         if body.job_id is not None:
@@ -213,6 +226,8 @@ class AssistantService:
         first_turn: bool,
     ) -> AssistantTurnResponse:
         metadata: dict = {"applicant_data": True}
+        if reply.blocked:
+            metadata = {"blocked": True}
         if reply.pending_status:
             metadata["pending_status"] = reply.pending_status
         if reply.download:
@@ -261,15 +276,24 @@ class AssistantService:
                 .order_by(AssistantMessage.created_at.asc())
             )
         ).scalars().all()
+        # A blocked message and its refusal are never shown to the model again.
+        prior_msgs = [m for m in prior_msgs if not m.metadata_json.get("blocked")]
 
+        attack = check_message(message_text)
+        if attack and self._on_blocked:
+            # Recorded first, on its own session, before this one starts writing.
+            await self._on_blocked(attack, mask(message_text)[:200])
         user_msg = AssistantMessage(
             conversation_id=conv.id,
             role="user",
             content=message_text.strip(),
-            metadata_json={},
+            metadata_json={"blocked": True} if attack else {},
         )
         self._msg_repo.add_scoped(user_msg)
         await self._session.flush()
+        if attack:
+            refusal = Reply(BLOCKED_REPLY, blocked=True)
+            return await self._finish_applicant_turn(conv, user_msg, refusal, not prior_msgs)
 
         reply = await self._quick_reply(conv, message_text.strip(), prior_msgs)
         if reply is not None:
@@ -354,17 +378,27 @@ class AssistantService:
         if len(prior_msgs) == 0 and agent_result.suggested_thread_title:
             conv.title = agent_result.suggested_thread_title.strip()[:200]
 
-        job_outcome = await JobActions(self._job_service, self._actor, self._settings).apply(
-            conv,
-            agent_result,
-            message_text,
-            answering=answering,
-            job_context=job_context,
-            had_existing_jd=had_existing_jd,
-            status_before=status_before,
-            first_turn=not prior_msgs,
-        )
+        actions = JobActions(self._job_service, self._actor, self._settings)
+        if self._settings.demo_mode:
+            job_outcome = await actions.answer_only(conv, agent_result, answering=answering)
+        else:
+            job_outcome = await actions.apply(
+                conv,
+                agent_result,
+                message_text,
+                answering=answering,
+                job_context=job_context,
+                had_existing_jd=had_existing_jd,
+                status_before=status_before,
+                first_turn=not prior_msgs,
+            )
         reply_text = job_outcome.reply_text
+        # What the answer could draw on, for the live judge.
+        self.answered_by_functions = outcome is not None
+        self.evidence = json.dumps(
+            {"functions": outcome.text if outcome else "", "job": job_context, **workspace},
+            default=str,
+        )
 
         sending = asks_to_send(message_text) and not is_draft_request(message_text)
         extra: dict = {}

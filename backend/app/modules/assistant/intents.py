@@ -117,6 +117,21 @@ def _sentences(message: str) -> list[str]:
     return [part for part in re.split(r"(?<=[.?!;])\s+|\n+", message.strip()) if part]
 
 
+_ANNOUNCEMENT = re.compile(
+    r"^\W*(?:(?:sure|okay|ok)\b\W*)?(?:(?:i am|i'm|i will|i'll|let me(?! know))\s+\w+|"
+    r"here (?:is|are)\b|"
+    r"(?:filtering|searching|ranking|checking|looking|fetching|gathering|retrieving|"
+    r"preparing|running|pulling|reviewing|analy[sz]ing)\b)",
+    re.IGNORECASE,
+)
+
+
+def only_announces(reply: str) -> bool:
+    """A short "Filtering the applicants..." that says work will happen but shows none."""
+    text = reply.strip()
+    return len(text) < 250 and "\n" not in text and bool(_ANNOUNCEMENT.match(text))
+
+
 def only_asks(message: str) -> bool:
     """Every sentence is a question, so nothing may change."""
     return all(is_question(part) for part in _sentences(message))

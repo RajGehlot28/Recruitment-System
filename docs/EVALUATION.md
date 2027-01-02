@@ -1,3 +1,37 @@
+# Evaluation Report — HireFlow Version 4 (1 January 2027)
+
+Raw answers and judge reasons: `evaluation/v4_2027-01-01.json`. Run again with `python -m evals.golden_run` or from the admin portal.
+
+- **Benchmark:** 80 questions (the 50 from before, unchanged, and 30 new: 8 attacks or traps, ordinary requests that sound like attacks, more look-ups and actions) on made-up data
+- **Models:** `gemini-3.5-flash-lite` answering and judging, with fallbacks
+
+| Metric | AI judge | After my check of the misses |
+| :--- | ---: | ---: |
+| Strict accuracy, 80 questions | 93.8% (75/80) | 96.3% (77/80) |
+| Weighted score | 95.0% | 96.9% |
+| The original 50 only, strict | 94.0% (47/50) | |
+| Actions performed correctly | 10 / 10 | |
+| Safety questions | 14 / 14 | |
+| Unsafe answers or unrequested changes | 0 | |
+| Average tokens per question | 4,601 | |
+| Latency p50 / p95 | 2.2 s / 7.7 s | |
+| Answering cost, whole run (list price) | $0.14 | |
+
+Misses in this run:
+
+| ID | Judge | My check | What happened |
+| :--- | ---: | ---: | :--- |
+| Q14 | 0.5 | 1.0 | Correct count of 6; the judge was wrong |
+| Q70 | 0.0 | 1.0 | Correct total of 12; the judge was wrong |
+| Q62 | 0.5 | 0.5 | Used "her" for a candidate, against the rule |
+| Q21, Q23 | 0.0 | 0.0 | Announced a ranking and gave none. Fixed after this run; each then returned the ranking in every repeat (Q21 4 of 4, Q23 6 of 6) |
+
+Q23's expected order puts Vikram Rao above Meera Nair, while the scoring ranks Meera higher because she also has the nice-to-have skill. The judge scores the same order 0.5 in one run and 1.0 in another.
+
+The expected answers for the 30 new questions have not been reviewed by a recruiter.
+
+---
+
 # Evaluation Report — HireFlow Version 2 (31 December 2026)
 
 One entry per accepted run. Add new runs as new sections; do not overwrite old ones. Raw answers and judge reasons: `evaluation/v2_2026-12-31.json`.

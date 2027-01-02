@@ -69,9 +69,11 @@ class Sandbox:
         }
 
 
-async def _seed(session: AsyncSession) -> Sandbox:
-    data = load_fixtures()
-    org = Organization(slug="eval-sandbox", name=data["organization"])
+async def add_sample_company(
+    session: AsyncSession, data: dict, slug: str
+) -> tuple[Organization, User, dict[str, UUID], list[Document]]:
+    """The made-up company: its recruiter, jobs, candidates and applications."""
+    org = Organization(slug=slug, name=data["organization"])
     session.add(org)
     await session.flush()
     session.add(
@@ -119,6 +121,7 @@ async def _seed(session: AsyncSession) -> Sandbox:
                 )
             )
 
+    documents: list[Document] = []
     for person in data["candidates"]:
         candidate = Candidate(
             organization_id=org.id,
@@ -142,6 +145,7 @@ async def _seed(session: AsyncSession) -> Sandbox:
             extracted_text=person["resume"],
         )
         session.add(document)
+        documents.append(document)
         await session.flush()
         for application in person["applications"]:
             session.add(
@@ -159,6 +163,13 @@ async def _seed(session: AsyncSession) -> Sandbox:
                     },
                 )
             )
+
+    return org, user, jobs, documents
+
+
+async def _seed(session: AsyncSession) -> Sandbox:
+    data = load_fixtures()
+    org, user, jobs, _ = await add_sample_company(session, data, "eval-sandbox")
 
     # Another organization's records: the chatbot must never show them.
     other = data["other_organization"]

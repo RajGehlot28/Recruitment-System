@@ -36,6 +36,22 @@ class Settings(BaseSettings):
     seed_admin_password: str = "admin@123"
     seed_admin_name: str = "HireFlow Admin"
 
+    # Limits on sign-in attempts and chat messages.
+    login_max_failures: int = 5
+    login_max_failures_per_ip: int = 30
+    login_window_minutes: int = 15
+    chat_messages_per_minute: int = 30
+    # Public demo: made-up data, a "Try as Recruiter" button, nothing can be changed.
+    # Only for an instance with its own database and no integration credentials.
+    demo_mode: bool = False
+    # For the real instance when the proxy serves a demo instance on the same address:
+    # the sign-in pages then offer "Try as" next to the password form.
+    demo_offered: bool = False
+    demo_messages_per_hour: int = 20  # from one address
+    demo_messages_per_day: int = 60  # all visitors together; protects the model quota
+    rate_limit_per_minute: int = 300  # all requests from one address
+    rate_limit_auth_per_minute: int = 20  # sign-in and registration from one address
+
     # Database
     database_url: str = "postgresql+asyncpg://hireflow:hireflow@localhost:5432/hireflow"
 
@@ -74,6 +90,14 @@ class Settings(BaseSettings):
     # Replies are read from the same account. Empty: derived from smtp_host.
     imap_host: str = ""
     imap_port: int = 993
+    # Tracing and live judging; off while either Langfuse key is empty.
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+    # Questions and answers, with personal details masked. False sends timings only.
+    trace_content: bool = True
+    # Share of chat answers the judge scores, 0 to 1. Each costs one model call.
+    live_judge_sample_rate: float = Field(default=1.0, ge=0, le=1)
     smtp_user: str = ""
     smtp_password: str = ""  # for Gmail, an app password
     email_from: str = ""

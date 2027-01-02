@@ -17,14 +17,16 @@ class S3StorageProvider(StorageProvider):
 
     def __init__(self, settings: Settings) -> None:
         self._bucket = settings.s3_bucket_name
+        # Empty keys become None, so boto3 uses the role of the machine it runs on.
         self._client = boto3.client(
             "s3",
             endpoint_url=settings.s3_endpoint_url or None,
-            aws_access_key_id=settings.s3_access_key,
-            aws_secret_access_key=settings.s3_secret_key,
+            aws_access_key_id=settings.s3_access_key or None,
+            aws_secret_access_key=settings.s3_secret_key or None,
             region_name=settings.s3_region,
         )
-        self._bucket_checked = False
+        # In production the bucket is set up by the deployment, never by the app.
+        self._bucket_checked = settings.app_env == "production"
 
     def _ensure_bucket(self) -> None:
         if self._bucket_checked:

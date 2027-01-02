@@ -8,17 +8,22 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, InterfaceError, OperationalError
 
+from app.core import tracing
 from app.core.agent_client import AgentError
 from app.core.config import get_settings
 from app.core.memo import clear_all_caches, clear_data_caches
 from app.core.providers import build_storage_provider
+from app.core.rate_limit import add_rate_limits
 from app.core.security import Argon2PasswordHasher
 from app.db.seed import seed_default_organization_and_admin
 from app.db.session import get_session_factory, init_engine, keep_pool_warm, warm_pool
 from app.modules.applications.router import router as applications_router
 from app.modules.assistant.router import router as assistant_router
+from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.communications.router import router as communications_router
+from app.modules.demo.guard import add_demo_guard
+from app.modules.demo.router import router as demo_router
 from app.modules.evaluation.router import router as evaluation_router
 from app.modules.hiring.router import router as hiring_router
 from app.modules.integrations.email import build_email_sender
@@ -72,8 +77,10 @@ async def erase_inactive_daily(settings) -> None:
 async def lifespan(app: FastAPI):
     settings = get_settings()
     init_engine(settings)
+    tracing.configure(settings)
     background: list[asyncio.Task] = []
-    if settings.app_env != "test":
+    # The demo has its own sample data and does no background work.
+    if settings.app_env != "test" and not settings.demo_mode:
         factory = get_session_factory()
         try:
             async with factory() as session:
@@ -95,6 +102,7 @@ async def lifespan(app: FastAPI):
     yield
     for task in background:
         task.cancel()
+    tracing.shutdown()  # sends spans still waiting
 
 
 def create_app() -> FastAPI:
@@ -138,6 +146,11 @@ def create_app() -> FastAPI:
     for error in (OperationalError, InterfaceError, ConnectionError, TimeoutError, OSError):
         app.add_exception_handler(error, database_unavailable)
 
+    # Added before CORS, so a refused request still carries the headers the browser needs.
+    add_demo_guard(app, lambda: app.dependency_overrides.get(get_settings, get_settings)())
+    add_rate_limits(
+        app, lambda: app.dependency_overrides.get(get_settings, get_settings)()
+    )
     app.add_middleware(GZipMiddleware, minimum_size=800)
     app.add_middleware(
         CORSMiddleware,
@@ -152,6 +165,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "service": "hireflow-api"}
 
     app.include_router(auth_router)
+    app.include_router(demo_router)
     app.include_router(organizations_router)
     app.include_router(users_router)
     app.include_router(jobs_router)
@@ -165,6 +179,7 @@ def create_app() -> FastAPI:
     app.include_router(interviews_router)
     app.include_router(offers_router)
     app.include_router(hiring_router)
+    app.include_router(audit_router)
     return app
 
 

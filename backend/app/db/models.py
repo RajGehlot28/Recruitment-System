@@ -6,6 +6,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -300,6 +301,10 @@ class ConsentRecord(Base, OrgScopedMixin, TimestampMixin):
 
 class AuditLog(Base, OrgScopedMixin, TimestampMixin):
     __tablename__ = "audit_logs"
+    __table_args__ = (
+        Index("ix_audit_org_created", "organization_id", "created_at"),
+        Index("ix_audit_org_action_created", "organization_id", "action", "created_at"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
     actor_type: Mapped[str] = mapped_column(

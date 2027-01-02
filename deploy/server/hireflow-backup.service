@@ -1,0 +1,8 @@
+[Unit]
+Description=HireFlow database backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/hireflow/app/deploy/server/backup.sh

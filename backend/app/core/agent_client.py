@@ -8,7 +8,7 @@ from uuid import UUID
 import httpx
 from pydantic import BaseModel, Field, field_validator
 
-from app.core import usage
+from app.core import tracing, usage
 from app.core.config import Settings
 from app.core.tenancy import UserContext
 
@@ -94,6 +94,13 @@ class AgentDraftDTO(BaseModel):
     prompt_version: str
 
     _fix_body = field_validator("body")(unescape_line_breaks)
+
+
+class AgentLiveJudgeDTO(BaseModel):
+    relevance: float
+    groundedness: float | None = None
+    context_sufficiency: float | None = None
+    reason: str
 
 
 class AgentVersionsDTO(BaseModel):
@@ -189,12 +196,21 @@ class AgentClient(ABC):
         """Grade one chatbot answer."""
 
     @abstractmethod
+    async def judge_live(self, payload: dict) -> AgentLiveJudgeDTO:
+        """Score a live answer against the records it was drawn from."""
+
+    @abstractmethod
     async def versions(self) -> AgentVersionsDTO:
         """The configured model and the version of each prompt."""
 
 
 class _BaseAgentClient(AgentClient):
     """Shared request/response serialization for HTTP and embedded Agent Backend clients."""
+
+    async def judge_live(self, payload: dict) -> AgentLiveJudgeDTO:
+        return AgentLiveJudgeDTO.model_validate(
+            await self._post("/agent/v1/judge/live", payload)
+        )
 
     async def summarise_replies(self, *, question: str, emails: list[dict]) -> str:
         data = await self._post(
@@ -373,7 +389,7 @@ class HttpAgentClient(_BaseAgentClient):
 
     async def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         try:
-            resp = await self._client.post(path, json=payload)
+            resp = await self._client.post(path, json=payload, headers=tracing.outgoing_headers())
             usage.add_from(resp)
             resp.raise_for_status()
             return resp.json()

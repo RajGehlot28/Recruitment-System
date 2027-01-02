@@ -6,6 +6,6 @@
   "scripts": {
     "dev": "node server.mjs",
     "start": "node server.mjs",
-    "check": "node --check server.mjs && node --check js/api.js && node --check js/portal-jobs.js && node --check js/job-detail.js && node --check js/portal-login.js && node --check js/portal-dashboard.js && node --check js/staff-login.js && node --check js/admin.js && node --check js/hr-tools.js && node --check js/hr.js && node --check js/eval.js && node --check js/talent.js && node --check js/chatbot.js && node --check js/interviewer.js && node --check js/insights.js && node --check js/unsubscribe.js && node --check js/portal-hiring.js"
+    "check": "node --check server.mjs && node --check js/api.js && node --check js/demo.js && node --check js/portal-jobs.js && node --check js/job-detail.js && node --check js/portal-login.js && node --check js/portal-dashboard.js && node --check js/staff-login.js && node --check js/admin.js && node --check js/audit.js && node --check js/hr-tools.js && node --check js/hr.js && node --check js/eval.js && node --check js/talent.js && node --check js/chatbot.js && node --check js/interviewer.js && node --check js/insights.js && node --check js/unsubscribe.js && node --check js/portal-hiring.js"
   }
 }
